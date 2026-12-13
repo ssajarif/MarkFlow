@@ -44,6 +44,7 @@ export default function App() {
   const [erasedNotice, setErasedNotice] = useState(false);
 
   const skipSaveRef = useRef(false);
+  const setupCommitRef = useRef<(() => void) | null>(null);
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
 
@@ -156,14 +157,30 @@ export default function App() {
   );
 
   const handleApplySetup = useCallback(
-    (nextConfig: SheetConfig, forceRefillSequential: boolean) => {
+    (nextConfig: SheetConfig, forceRefillSequential: boolean, navigateToEntry = true) => {
       updateActiveSession((prev) =>
         applyConfigToSession(prev, nextConfig, forceRefillSequential)
       );
-      setMode('entry');
+      if (navigateToEntry) {
+        setMode('entry');
+      }
     },
     [updateActiveSession]
   );
+
+  const handleModeChange = useCallback(
+    (nextMode: AppMode) => {
+      if (mode === 'setup' && nextMode !== 'setup') {
+        setupCommitRef.current?.();
+      }
+      setMode(nextMode);
+    },
+    [mode]
+  );
+
+  const registerSetupCommit = useCallback((fn: (() => void) | null) => {
+    setupCommitRef.current = fn;
+  }, []);
 
   const handleResetAllData = useCallback(() => {
     updateActiveSession((prev) => {
@@ -228,13 +245,13 @@ export default function App() {
 
       if (mod && e.key.toLowerCase() === 'e') {
         e.preventDefault();
-        setMode((m) => (m === 'echo' ? 'entry' : 'echo'));
+        handleModeChange(mode === 'echo' ? 'entry' : 'echo');
         return;
       }
 
       if (mod && e.shiftKey && e.key.toLowerCase() === 'g') {
         e.preventDefault();
-        setMode((m) => (m === 'grid' ? 'entry' : 'grid'));
+        handleModeChange(mode === 'grid' ? 'entry' : 'grid');
         return;
       }
 
@@ -260,13 +277,13 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeSession]);
+  }, [activeSession, handleModeChange, mode]);
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       <TopBar
         mode={mode}
-        onChangeMode={setMode}
+        onChangeMode={handleModeChange}
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onOpenShortcuts={() => setShortcutsOpen(true)}
@@ -295,6 +312,7 @@ export default function App() {
           session={activeSession}
           onApplySetup={handleApplySetup}
           onResetAllData={handleResetAllData}
+          registerCommit={registerSetupCommit}
         />
       )}
 

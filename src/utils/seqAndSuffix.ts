@@ -132,7 +132,18 @@ export function applyConfigToSession(
   nextConfig: SheetConfig,
   forceRefillSequential: boolean
 ): SheetSession {
-  const targetRowCount = Math.max(nextConfig.initialRowCount, prevSession.rows.length, 1);
+  let lastEnteredRow = -1;
+  for (let r = prevSession.rows.length - 1; r >= 0; r--) {
+    const hasEntered = prevSession.rows[r].some((val, cIdx) => {
+      if (prevSession.config.columns[cIdx]?.mode === 'sequential') return false;
+      return val.trim() !== '';
+    });
+    if (hasEntered) {
+      lastEnteredRow = r;
+      break;
+    }
+  }
+  const targetRowCount = Math.max(nextConfig.initialRowCount, lastEnteredRow + 1, 1);
   const nextRows: string[][] = [];
 
   for (let r = 0; r < targetRowCount; r++) {

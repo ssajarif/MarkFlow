@@ -231,8 +231,19 @@ export function EchoCheckMonitor({
 
   const activeRowData = currentItem ? rows[currentItem.rowIdx] ?? [] : [];
 
+  function getEchoTextClass(charLen: number): string {
+    if (charLen <= 5) return 'text-5xl sm:text-7xl lg:text-8xl';
+    if (charLen <= 8) return 'text-4xl sm:text-6xl lg:text-7xl';
+    if (charLen <= 12) return 'text-2xl sm:text-5xl lg:text-6xl';
+    if (charLen <= 16) return 'text-xl sm:text-4xl lg:text-5xl';
+    return 'text-lg sm:text-3xl lg:text-4xl';
+  }
+
+  const displayCharLen = Math.max((currentItem?.value || 'Blank').length, 1);
+  const editCharLen = Math.max(editValue.length, 1);
+
   return (
-    <main className="min-h-[calc(100vh-3.5rem)] flex flex-col justify-between max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+    <main className="min-h-[calc(100dvh-5.25rem)] md:min-h-[calc(100vh-3.5rem)] flex flex-col justify-between max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-10">
       {/* Header & Timing Controls */}
       <div className="space-y-4 pb-6 border-b border-slate-200 dark:border-slate-800">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -366,11 +377,11 @@ export function EchoCheckMonitor({
       {currentItem ? (
         <section className="my-auto py-8 sm:py-12">
           <div className="flex items-baseline justify-between gap-4 mb-5">
-            <div className="flex items-baseline gap-3">
-              <span className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50 tabular-nums">
+            <div className="flex items-baseline gap-3 min-w-0">
+              <span className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50 tabular-nums shrink-0">
                 {currentItem.rowHeader}
               </span>
-              <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+              <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums truncate">
                 Row {currentItem.rowIdx + 1} · {currentItem.colHeader}
               </span>
             </div>
@@ -379,7 +390,7 @@ export function EchoCheckMonitor({
               <button
                 type="button"
                 onClick={startInlineEdit}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 whitespace-nowrap shrink-0"
               >
                 <Pencil className="w-3.5 h-3.5" />
                 <span>Fix Value (E)</span>
@@ -388,7 +399,7 @@ export function EchoCheckMonitor({
           </div>
 
           <div
-            className={`rounded-2xl border p-8 sm:p-12 min-h-[220px] flex flex-col justify-between transition-colors ${
+            className={`min-w-0 overflow-hidden rounded-2xl border p-5 sm:p-12 min-h-[200px] sm:min-h-[220px] flex flex-col justify-between transition-colors ${
               (editing ? !editValidation.valid : !inPauseGap && !currentItemValidation.valid)
                 ? 'border-red-600 dark:border-red-500 bg-red-50/40 dark:bg-red-950/20'
                 : 'border-blue-600/40 dark:border-blue-500/40 bg-white dark:bg-slate-900'
@@ -396,7 +407,7 @@ export function EchoCheckMonitor({
           >
             <div className="flex items-center justify-between gap-4 mb-4">
               <span
-                className={`text-sm font-semibold ${
+                className={`text-sm font-semibold truncate ${
                   (editing ? !editValidation.valid : !inPauseGap && !currentItemValidation.valid)
                     ? 'text-red-700 dark:text-red-400'
                     : 'text-blue-700 dark:text-blue-400'
@@ -404,7 +415,7 @@ export function EchoCheckMonitor({
               >
                 {currentItem.colHeader}
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500">
+              <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0">
                 #{safeIdx + 1} / {items.length}
               </span>
             </div>
@@ -420,7 +431,7 @@ export function EchoCheckMonitor({
                     onKeyDown={(e) => {
                       if (e.key === 'Escape') setEditing(false);
                     }}
-                    className={`flex-1 min-w-[200px] text-5xl sm:text-7xl font-mono-tabular font-bold bg-slate-50 dark:bg-slate-950 border rounded-xl px-4 py-2 text-slate-900 dark:text-slate-50 focus:outline-none ${
+                    className={`flex-1 min-w-[160px] ${getEchoTextClass(editCharLen)} font-mono-tabular font-bold bg-slate-50 dark:bg-slate-950 border rounded-xl px-4 py-2 text-slate-900 dark:text-slate-50 focus:outline-none ${
                       !editValidation.valid
                         ? 'border-red-600 dark:border-red-500'
                         : 'border-blue-600'
@@ -451,10 +462,10 @@ export function EchoCheckMonitor({
                 —
               </div>
             ) : (
-              <div>
+              <div className="min-w-0">
                 <div
                   onClick={startInlineEdit}
-                  className={`text-6xl sm:text-7xl lg:text-8xl font-mono-tabular font-bold tracking-tight break-all leading-tight cursor-pointer ${
+                  className={`${getEchoTextClass(displayCharLen)} font-mono-tabular font-bold tracking-tight break-words leading-tight cursor-pointer ${
                     !currentItemValidation.valid
                       ? 'text-red-700 dark:text-red-400'
                       : currentItem.value

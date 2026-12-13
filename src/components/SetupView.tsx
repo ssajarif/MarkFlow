@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, Minus, Plus, RotateCcw } from 'lucide-react';
 import { ColumnConfig, ColumnMode, ColumnValidation, SheetConfig, SheetSession } from '../types';
 import {
@@ -10,12 +10,14 @@ import {
 
 interface SetupViewProps {
   session: SheetSession;
-  onApplySetup: (nextConfig: SheetConfig, forceRefillSequential: boolean) => void;
+  onApplySetup: (nextConfig: SheetConfig, forceRefillSequential: boolean, navigateToEntry?: boolean) => void;
   onResetAllData: () => void;
+  registerCommit?: (fn: (() => void) | null) => void;
 }
 
-export function SetupView({ session, onApplySetup, onResetAllData }: SetupViewProps) {
+export function SetupView({ session, onApplySetup, onResetAllData, registerCommit }: SetupViewProps) {
   const [config, setConfig] = useState<SheetConfig>(() => structuredClone(session.config));
+  const [colCountText, setColCountText] = useState<string>(() => String(session.config.columns.length));
   const [customHeadersText, setCustomHeadersText] = useState<string>(() =>
     session.config.customRowHeaders.join('\n')
   );
@@ -31,6 +33,7 @@ export function SetupView({ session, onApplySetup, onResetAllData }: SetupViewPr
 
   function setColumnCount(nextCount: number) {
     const clamped = Math.max(1, Math.min(16, nextCount));
+    setColCountText(String(clamped));
     setConfig((prev) => {
       if (clamped === prev.columns.length) return prev;
       if (clamped < prev.columns.length) {
@@ -53,6 +56,7 @@ export function SetupView({ session, onApplySetup, onResetAllData }: SetupViewPr
 
   function applyPreset(preset: 'id-score' | 'seq-multi' | 'suffix-score') {
     if (preset === 'id-score') {
+      setColCountText('2');
       setConfig((prev) => ({
         ...prev,
         columns: [
@@ -71,6 +75,7 @@ export function SetupView({ session, onApplySetup, onResetAllData }: SetupViewPr
       }));
       setForceRefill(true);
     } else if (preset === 'seq-multi') {
+      setColCountText('5');
       setConfig((prev) => ({
         ...prev,
         columns: [
@@ -92,6 +97,7 @@ export function SetupView({ session, onApplySetup, onResetAllData }: SetupViewPr
       }));
       setForceRefill(true);
     } else if (preset === 'suffix-score') {
+      setColCountText('2');
       setConfig((prev) => ({
         ...prev,
         columns: [
@@ -111,14 +117,13 @@ export function SetupView({ session, onApplySetup, onResetAllData }: SetupViewPr
     }
   }
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  const buildFinalConfig = useCallback((): SheetConfig => {
     const parsedCustomHeaders = customHeadersText
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter((line) => line.length > 0);
 
-    const finalConfig: SheetConfig = {
+    return {
       ...config,
       name: config.name.trim() || 'Exam Script Batch',
       customRowHeaders: parsedCustomHeaders,
@@ -129,7 +134,19 @@ export function SetupView({ session, onApplySetup, onResetAllData }: SetupViewPr
           : config.initialRowCount
       ),
     };
-    onApplySetup(finalConfig, forceRefill);
+  }, [config, customHeadersText]);
+
+  useEffect(() => {
+    if (!registerCommit) return;
+    registerCommit(() => {
+      onApplySetup(buildFinalConfig(), forceRefill, false);
+    });
+    return () => registerCommit(null);
+  }, [registerCommit, buildFinalConfig, forceRefill, onApplySetup]);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    onApplySetup(buildFinalConfig(), forceRefill, true);
   }
 
   return (
@@ -144,29 +161,38 @@ export function SetupView({ session, onApplySetup, onResetAllData }: SetupViewPr
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => applyPreset('id-score')}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-          >
-            Preset: ID + Score
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('seq-multi')}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-          >
-            Preset: ID + Q1–Q4
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('suffix-score')}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-          >
-            Preset: Last-Digits ID
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => onApplySetup(buildFinalConfig(), forceRefill, true)}
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0"
+        >
+          <span>{session.setupCompleted ? 'Apply & Open Entry' : 'Start Fast Entry'}</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => applyPreset('id-score')}
+          className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+        >
+          Preset: ID + Score
+        </button>
+        <button
+          type="button"
+          onClick={() => applyPreset('seq-multi')}
+          className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+        >
+          Preset: ID + Q1–Q4
+        </button>
+        <button
+          type="button"
+          onClick={() => applyPreset('suffix-score')}
+          className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+        >
+          Preset: Last-Digits ID
+        </button>
       </div>
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-10">
@@ -210,8 +236,16 @@ export function SetupView({ session, onApplySetup, onResetAllData }: SetupViewPr
                 type="number"
                 min={1}
                 max={16}
-                value={config.columns.length}
-                onChange={(e) => setColumnCount(parseInt(e.target.value || '1', 10))}
+                value={colCountText}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setColCountText(val);
+                  const parsed = parseInt(val, 10);
+                  if (Number.isFinite(parsed) && parsed >= 1) {
+                    setColumnCount(parsed);
+                  }
+                }}
+                onBlur={() => setColCountText(String(config.columns.length))}
                 className="w-full text-center font-mono tabular-nums py-2 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
               <button

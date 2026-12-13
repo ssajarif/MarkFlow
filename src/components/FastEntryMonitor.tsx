@@ -1,5 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, Plus } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  CornerDownLeft,
+  Delete,
+  Eye,
+  Keyboard,
+  Plus,
+} from 'lucide-react';
 import { ColumnConfig, SheetSession } from '../types';
 import {
   combineSuffixValue,
@@ -34,6 +44,21 @@ export function FastEntryMonitor({
 
   const [jumpOpen, setJumpOpen] = useState(false);
   const [jumpValue, setJumpValue] = useState('');
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false
+  );
+  const [useSystemKeyboard, setUseSystemKeyboard] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = () => setIsMobile(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Keep local draft for active suffix cell so zero-padding doesn't fight mid-typing
   const activeColConfig = config.columns[activeCol];
@@ -273,6 +298,31 @@ export function FastEntryMonitor({
     setJumpOpen(false);
   }
 
+  function handleNumpadChar(char: string) {
+    const colCfg = config.columns[activeCol];
+    if (!colCfg) return;
+    const currentVal =
+      colCfg.mode === 'suffix' ? suffixDraft : currentRow[activeCol] ?? '';
+    if (char === '.' && currentVal.includes('.')) return;
+    handleCellChange(activeCol, colCfg, currentVal + char);
+  }
+
+  function handleNumpadBackspace() {
+    const colCfg = config.columns[activeCol];
+    if (!colCfg) return;
+    const currentVal =
+      colCfg.mode === 'suffix' ? suffixDraft : currentRow[activeCol] ?? '';
+    if (currentVal === '') {
+      movePrevious(activeCol);
+      return;
+    }
+    handleCellChange(activeCol, colCfg, currentVal.slice(0, -1));
+  }
+
+  function handleNumpadEnter() {
+    moveNext(activeCol);
+  }
+
   // Progress calculation across non-sequential cells
   const filledRowsCount = rows.filter((r) =>
     r.some((val, idx) => config.columns[idx]?.mode !== 'sequential' && val.trim() !== '')
@@ -283,25 +333,36 @@ export function FastEntryMonitor({
     colCount === 1
       ? 'grid-cols-1 max-w-xl mx-auto'
       : colCount === 2
-        ? 'grid-cols-1 md:grid-cols-2'
+        ? 'grid-cols-2'
         : colCount === 3
-          ? 'grid-cols-1 md:grid-cols-3'
+          ? 'grid-cols-2 md:grid-cols-3'
           : colCount === 4
-            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
-            : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
+            ? 'grid-cols-2 lg:grid-cols-4'
+            : 'grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
-  const bigTextClass =
-    colCount <= 2
-      ? 'text-5xl sm:text-6xl lg:text-7xl'
-      : colCount <= 4
-        ? 'text-4xl sm:text-5xl'
-        : 'text-3xl sm:text-4xl';
+  function getCellTextClass(charLen: number): string {
+    if (colCount === 1) {
+      if (charLen <= 5) return 'text-5xl sm:text-6xl lg:text-7xl';
+      if (charLen <= 8) return 'text-4xl sm:text-6xl lg:text-7xl';
+      if (charLen <= 12) return 'text-3xl sm:text-5xl lg:text-6xl';
+      if (charLen <= 18) return 'text-2xl sm:text-4xl lg:text-5xl';
+      return 'text-lg sm:text-3xl lg:text-4xl';
+    }
+    if (charLen <= 3) return 'text-4xl sm:text-5xl lg:text-6xl';
+    if (charLen <= 5) return 'text-2xl sm:text-4xl lg:text-5xl';
+    if (charLen <= 8) return 'text-xl sm:text-3xl lg:text-4xl';
+    if (charLen <= 11) return 'text-base sm:text-2xl lg:text-3xl';
+    if (charLen <= 15) return 'text-sm sm:text-xl lg:text-2xl';
+    return 'text-xs sm:text-lg lg:text-xl';
+  }
+
+  const mobileNumpadActive = isMobile && !useSystemKeyboard;
 
   return (
-    <main className="min-h-[calc(100vh-3.5rem)] flex flex-col justify-between max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+    <main className="min-h-[calc(100dvh-5.25rem)] md:min-h-[calc(100dvh-3.5rem)] flex flex-col justify-between max-w-6xl mx-auto px-3 sm:px-6 py-3 sm:py-10 gap-2.5 sm:gap-0">
       {/* Top quiet unboxed metadata bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
           <span className="font-medium text-slate-800 dark:text-slate-200">{config.name}</span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
@@ -309,8 +370,8 @@ export function FastEntryMonitor({
           </span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">{filledRowsCount} entered</span>
-          <span aria-hidden="true">·</span>
-          <span>Saved locally</span>
+          <span className="hidden sm:inline" aria-hidden="true">·</span>
+          <span className="hidden sm:inline">Saved locally</span>
         </div>
 
         <button
@@ -319,14 +380,15 @@ export function FastEntryMonitor({
           className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
         >
           <Eye className="w-3.5 h-3.5" />
-          <span>Echo Check (Ctrl+E)</span>
+          <span className="hidden sm:inline">Echo Check (Ctrl+E)</span>
+          <span className="sm:hidden">Echo Check</span>
         </button>
       </div>
 
       {/* Focal Anchor: Single Current Row in Giant Characters */}
-      <section className="my-auto py-8 sm:py-12">
-        <div className="mb-6 flex items-baseline justify-between gap-4">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
+      <section className="my-auto py-1 sm:py-12">
+        <div className="mb-3 sm:mb-6 flex items-baseline justify-between gap-4">
+          <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
             {currentRowHeader}
           </h1>
           <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500">
@@ -334,7 +396,7 @@ export function FastEntryMonitor({
           </span>
         </div>
 
-        <div className={`grid ${gridClass} gap-4 sm:gap-5`}>
+        <div className={`grid ${gridClass} gap-3 sm:gap-5`}>
           {config.columns.map((col, colIdx) => {
             const isActive = colIdx === activeCol;
             const rawVal = currentRow[colIdx] ?? '';
@@ -346,6 +408,11 @@ export function FastEntryMonitor({
                 : rawVal;
             const validation = validateCellValue(col, suffixDisplay);
             const hasError = !validation.valid;
+            const effectiveLen =
+              col.mode === 'suffix'
+                ? (col.suffixPrefix?.length ?? 0) + Math.max(suffixDisplay.length, 2)
+                : Math.max(rawVal.length, 1);
+            const cellTextClass = getCellTextClass(effectiveLen);
 
             return (
               <div
@@ -356,7 +423,7 @@ export function FastEntryMonitor({
                     onSetCursor(activeRow, colIdx);
                   }
                 }}
-                className={`group rounded-2xl border p-5 sm:p-6 transition-colors cursor-text ${
+                className={`group min-w-0 overflow-hidden rounded-2xl border p-3.5 sm:p-6 transition-colors cursor-text ${
                   hasError
                     ? 'border-red-600 dark:border-red-500 bg-red-50/40 dark:bg-red-950/20 ring-4 ring-red-600/15'
                     : isActive
@@ -364,7 +431,7 @@ export function FastEntryMonitor({
                       : 'border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
                   <label
                     htmlFor={`cell-input-${col.id}`}
                     className={`text-sm font-semibold truncate ${
@@ -405,7 +472,7 @@ export function FastEntryMonitor({
                   <div className="flex items-baseline gap-0.5 overflow-hidden">
                     {col.suffixPrefix && (
                       <span
-                        className={`${bigTextClass} font-mono-tabular font-medium text-slate-400 dark:text-slate-500 select-none shrink-0 leading-none`}
+                        className={`${cellTextClass} font-mono-tabular font-medium text-slate-400 dark:text-slate-500 select-none shrink-0 leading-none`}
                       >
                         {col.suffixPrefix}
                       </span>
@@ -416,7 +483,7 @@ export function FastEntryMonitor({
                         inputRefs.current[colIdx] = el;
                       }}
                       type="text"
-                      inputMode="numeric"
+                      inputMode={mobileNumpadActive ? 'none' : 'numeric'}
                       autoComplete="off"
                       spellCheck={false}
                       value={suffixDisplay}
@@ -432,7 +499,7 @@ export function FastEntryMonitor({
                       }}
                       onChange={(e) => handleCellChange(colIdx, col, e.target.value)}
                       onKeyDown={(e) => handleCellKeyDown(e, colIdx, col)}
-                      className={`w-full min-w-0 bg-transparent ${bigTextClass} font-mono-tabular font-bold leading-none text-slate-900 dark:text-slate-50 placeholder:text-slate-300 dark:placeholder:text-slate-700 focus:outline-none`}
+                      className={`w-full min-w-0 bg-transparent ${cellTextClass} font-mono-tabular font-bold leading-none text-slate-900 dark:text-slate-50 placeholder:text-slate-300 dark:placeholder:text-slate-700 focus:outline-none`}
                     />
                   </div>
                 ) : (
@@ -442,7 +509,7 @@ export function FastEntryMonitor({
                       inputRefs.current[colIdx] = el;
                     }}
                     type="text"
-                    inputMode="decimal"
+                    inputMode={mobileNumpadActive ? 'none' : 'decimal'}
                     autoComplete="off"
                     spellCheck={false}
                     value={rawVal}
@@ -455,7 +522,7 @@ export function FastEntryMonitor({
                     }}
                     onChange={(e) => handleCellChange(colIdx, col, e.target.value)}
                     onKeyDown={(e) => handleCellKeyDown(e, colIdx, col)}
-                    className={`w-full min-w-0 bg-transparent ${bigTextClass} font-mono-tabular font-bold leading-none text-slate-900 dark:text-slate-50 placeholder:text-slate-300 dark:placeholder:text-slate-700 focus:outline-none`}
+                    className={`w-full min-w-0 bg-transparent ${cellTextClass} font-mono-tabular font-bold leading-none text-slate-900 dark:text-slate-50 placeholder:text-slate-300 dark:placeholder:text-slate-700 focus:outline-none`}
                   />
                 )}
 
@@ -470,8 +537,148 @@ export function FastEntryMonitor({
         </div>
       </section>
 
-      {/* Bottom Row Controls & Shortcut Hint */}
-      <footer className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+      {/* Mobile-Only Onscreen Numpad */}
+      <section className="md:hidden space-y-2.5 pt-2 pb-[env(safe-area-inset-bottom)]" aria-label="Onscreen number pad">
+        {/* Compact row controls above numpad */}
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => moveRow(-1)}
+              disabled={activeRow === 0}
+              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation"
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+              <span>Prev</span>
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => moveRow(1)}
+              disabled={activeRow >= rows.length - 1}
+              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation"
+            >
+              <ArrowDown className="w-3.5 h-3.5" />
+              <span>Next</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => onAddRow(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 touch-manipulation"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Row</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !useSystemKeyboard;
+                setUseSystemKeyboard(next);
+                if (next) {
+                  requestAnimationFrame(() => inputRefs.current[activeCol]?.focus());
+                }
+              }}
+              aria-pressed={useSystemKeyboard}
+              className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 touch-manipulation ${
+                useSystemKeyboard
+                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400'
+                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Keyboard className="w-3.5 h-3.5" />
+              <span>{useSystemKeyboard ? 'Numpad' : 'ABC'}</span>
+            </button>
+          </div>
+        </div>
+
+        {!useSystemKeyboard && (
+          <div className="grid grid-cols-4 grid-rows-4 gap-2 select-none touch-manipulation">
+            {['7', '8', '9'].map((digit) => (
+              <button
+                key={digit}
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => handleNumpadChar(digit)}
+                className="min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-2xl font-mono-tabular font-semibold text-slate-900 dark:text-slate-50 active:bg-slate-100 dark:active:bg-slate-800 active:scale-[0.97] transition-transform"
+              >
+                {digit}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={handleNumpadBackspace}
+              aria-label="Backspace"
+              className="row-span-2 min-h-[120px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-100 active:bg-slate-200 dark:active:bg-slate-700 active:scale-[0.97] transition-transform flex flex-col items-center justify-center gap-1"
+            >
+              <Delete className="w-6 h-6" />
+              <span className="text-[11px] font-medium">Back</span>
+            </button>
+
+            {['4', '5', '6'].map((digit) => (
+              <button
+                key={digit}
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => handleNumpadChar(digit)}
+                className="min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-2xl font-mono-tabular font-semibold text-slate-900 dark:text-slate-50 active:bg-slate-100 dark:active:bg-slate-800 active:scale-[0.97] transition-transform"
+              >
+                {digit}
+              </button>
+            ))}
+
+            {['1', '2', '3'].map((digit) => (
+              <button
+                key={digit}
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => handleNumpadChar(digit)}
+                className="min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-2xl font-mono-tabular font-semibold text-slate-900 dark:text-slate-50 active:bg-slate-100 dark:active:bg-slate-800 active:scale-[0.97] transition-transform"
+              >
+                {digit}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={handleNumpadEnter}
+              aria-label="Enter"
+              className="row-span-2 min-h-[120px] rounded-xl bg-blue-700 dark:bg-blue-600 text-white active:bg-blue-800 dark:active:bg-blue-500 active:scale-[0.97] transition-transform flex flex-col items-center justify-center gap-1 shadow-sm"
+            >
+              <CornerDownLeft className="w-6 h-6" />
+              <span className="text-xs font-semibold">Enter</span>
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => handleNumpadChar('0')}
+              className="col-span-2 min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-2xl font-mono-tabular font-semibold text-slate-900 dark:text-slate-50 active:bg-slate-100 dark:active:bg-slate-800 active:scale-[0.97] transition-transform"
+            >
+              0
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => handleNumpadChar('.')}
+              className="min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-2xl font-mono-tabular font-semibold text-slate-900 dark:text-slate-50 active:bg-slate-100 dark:active:bg-slate-800 active:scale-[0.97] transition-transform"
+            >
+              .
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Desktop Bottom Row Controls & Shortcut Hint */}
+      <footer className="hidden md:block space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <button

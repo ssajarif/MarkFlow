@@ -46,18 +46,18 @@ export function TopBar({
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 h-12 sm:h-14 flex items-center justify-between gap-2 md:gap-8">
         {/* Zone 1: Single text element wordmark */}
         <button
           type="button"
           onClick={() => onChangeMode('entry')}
-          className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
+          className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
         >
           Marks Entry
         </button>
 
-        {/* Zone 2: Clean single-line text navigation links */}
-        <nav className="flex items-center gap-5 sm:gap-7 overflow-x-auto no-scrollbar" aria-label="Workspace modes">
+        {/* Zone 2 (Desktop): Clean single-line text navigation links */}
+        <nav className="hidden md:flex items-center gap-7" aria-label="Workspace modes">
           {navItems.map((item) => {
             const active = mode === item.id;
             return (
@@ -84,13 +84,13 @@ export function TopBar({
         </nav>
 
         {/* Zone 3: Primary export action + clean utility affordances */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onOpenShortcuts}
             title="Keyboard shortcuts (?)"
             aria-label="Keyboard shortcuts"
-            className="p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            className="hidden sm:inline-flex p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             <Keyboard className="w-4 h-4" />
           </button>
@@ -100,7 +100,7 @@ export function TopBar({
             onClick={onToggleTheme}
             title={theme === 'dark' ? 'Switch to light mode (Ctrl+L)' : 'Switch to dark mode (Ctrl+L)'}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            className="p-1.5 sm:p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -110,7 +110,7 @@ export function TopBar({
               type="button"
               onClick={() => exportSessionToCSV(session)}
               title="Download CSV (Ctrl+D)"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-l-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-l-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <Download className="w-3.5 h-3.5" />
               <span>CSV</span>
@@ -120,7 +120,7 @@ export function TopBar({
               onClick={() => setExportOpen((v) => !v)}
               aria-label="More export formats"
               aria-expanded={exportOpen}
-              className="inline-flex items-center px-2 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 border-l border-blue-600 dark:border-blue-500 rounded-r-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="inline-flex items-center px-1.5 sm:px-2 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 border-l border-blue-600 dark:border-blue-500 rounded-r-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
@@ -168,13 +168,43 @@ export function TopBar({
             type="button"
             onClick={onOpenDone}
             title="Save CSV and erase all local data"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             <Check className="w-3.5 h-3.5" />
             <span>Done</span>
           </button>
         </div>
       </div>
+
+      {/* Mobile-only compact workspace navigation strip */}
+      <nav
+        className="md:hidden border-t border-slate-100 dark:border-slate-800/80 px-3 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar"
+        aria-label="Workspace modes mobile"
+      >
+        {navItems.map((item) => {
+          const active = mode === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onChangeMode(item.id)}
+              className={`relative py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                active
+                  ? 'text-blue-700 dark:text-blue-400'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {item.label}
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-600 dark:bg-blue-400"
+                />
+              )}
+            </button>
+          );
+        })}
+      </nav>
     </header>
   );
 }
