@@ -61,11 +61,18 @@ export interface SheetSession {
   activeCol: number;
   updatedAt: number;
   setupCompleted: boolean;
+  revision: number;
 }
 
 export type VaultStatus = 'none' | 'locked' | 'unlocked' | 'corrupted' | 'legacy_migration';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+export interface StorageCleanupResult {
+  ok: boolean;
+  remainingKeys: string[];
+  error?: string;
+}
 
 export interface EncryptedWorkspaceEnvelope {
   v: 1;

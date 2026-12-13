@@ -16,6 +16,7 @@ interface RecoveryScreenProps {
   corruptedReason?: string;
   unlockBusy?: boolean;
   unlockError?: string | null;
+  discardError?: string | null;
   onUnlock: (password: string) => Promise<void>;
   onDiscardWorkspace: () => void;
   onStartNewWorkspace: () => void;
@@ -28,6 +29,7 @@ export function RecoveryScreen({
   corruptedReason,
   unlockBusy = false,
   unlockError = null,
+  discardError = null,
   onUnlock,
   onDiscardWorkspace,
   onStartNewWorkspace,
@@ -158,7 +160,12 @@ export function RecoveryScreen({
             </button>
           </form>
 
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+            {discardError && (
+              <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+                {discardError}
+              </p>
+            )}
             {!confirmDiscard ? (
               <button
                 type="button"
@@ -228,7 +235,12 @@ export function RecoveryScreen({
             Set Password &amp; Encrypt Workspace
           </button>
 
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+            {discardError && (
+              <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+                {discardError}
+              </p>
+            )}
             {!confirmDiscard ? (
               <button
                 type="button"
@@ -291,6 +303,12 @@ export function RecoveryScreen({
             </p>
           </div>
         </div>
+
+        {discardError && (
+          <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+            {discardError}
+          </p>
+        )}
 
         {!confirmDiscard ? (
           <button

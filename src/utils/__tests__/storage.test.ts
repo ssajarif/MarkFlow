@@ -2,7 +2,7 @@ import { webcrypto } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { DecryptedWorkspacePayload } from '../../types';
 import { createVaultKeyMaterial, encryptWithKeyMaterial } from '../crypto';
-import { createInitialSession } from '../seqAndSuffix';
+import { createDefaultColumn, createInitialSession } from '../seqAndSuffix';
 import {
   clearLegacyPlaintextStorage,
   clearWorkspaceStorage,
@@ -13,6 +13,7 @@ import {
   LEGACY_SESSIONS_KEY,
   parseDecryptedWorkspacePayload,
   readAndValidateLegacyWorkspace,
+  sanitizeSession,
   StorageLike,
   VAULT_PTR_KEY,
   VAULT_SLOT_A_KEY,
@@ -22,10 +23,15 @@ import {
 
 const testCrypto = webcrypto as unknown as Crypto;
 
-function createMemoryStorage(options?: { failSetForKey?: string }): StorageLike & {
+function createMemoryStorage(options?: {
+  failSetForKey?: string;
+  failRemoveForKey?: string;
+  stickyKeys?: string[];
+}): StorageLike & {
   store: Map<string, string>;
 } {
   const store = new Map<string, string>();
+  const sticky = new Set(options?.stickyKeys ?? []);
   return {
     store,
     getItem(key: string) {
@@ -38,6 +44,12 @@ function createMemoryStorage(options?: { failSetForKey?: string }): StorageLike 
       store.set(key, value);
     },
     removeItem(key: string) {
+      if (options?.failRemoveForKey && key === options.failRemoveForKey) {
+        throw new Error('StorageRemoveBlocked');
+      }
+      if (sticky.has(key)) {
+        return; // Simulate silent persistence after removeItem
+      }
       store.delete(key);
     },
   };
@@ -133,30 +145,48 @@ describe('encrypted two-slot vault storage & legacy migration', () => {
     const migrated = readAndValidateLegacyWorkspace(populatedStorage);
     expect(migrated.sessions[0].rows[0][1]).toBe('92');
 
-    clearLegacyPlaintextStorage(populatedStorage);
+    const cleanup = clearLegacyPlaintextStorage(populatedStorage);
+    expect(cleanup).toEqual({ ok: true, remainingKeys: [] });
     expect(populatedStorage.getItem(LEGACY_SESSIONS_KEY)).toBeNull();
   });
 
-  it('clears all encrypted and legacy workspace keys while leaving theme untouched', async () => {
+  it('verifies removal of every key and reports remaining keys when storage cleanup fails', async () => {
     const storage = createMemoryStorage();
     const material = await createVaultKeyMaterial('vault-pass', 100_000, testCrypto);
     const env = await encryptWithKeyMaterial('{"v":1}', material, testCrypto);
     writeEncryptedVault(env, storage);
     storage.setItem('scriptentry_theme', 'dark');
 
-    clearWorkspaceStorage(storage);
+    const okResult = clearWorkspaceStorage(storage);
+    expect(okResult).toEqual({ ok: true, remainingKeys: [] });
     expect(storage.getItem(VAULT_SLOT_A_KEY)).toBeNull();
     expect(storage.getItem(VAULT_SLOT_B_KEY)).toBeNull();
     expect(storage.getItem(VAULT_PTR_KEY)).toBeNull();
     expect(storage.getItem('scriptentry_theme')).toBe('dark');
+
+    // Sticky key that refuses deletion silently
+    const stickyStorage = createMemoryStorage({ stickyKeys: [VAULT_SLOT_A_KEY] });
+    stickyStorage.setItem(VAULT_SLOT_A_KEY, JSON.stringify(env));
+    stickyStorage.setItem(VAULT_PTR_KEY, 'a');
+    const stickyRes = clearWorkspaceStorage(stickyStorage);
+    expect(stickyRes.ok).toBe(false);
+    expect(stickyRes.remainingKeys).toContain(VAULT_SLOT_A_KEY);
+    expect(stickyRes.error).toContain(VAULT_SLOT_A_KEY);
+
+    // Throwing removeItem on legacy plaintext key
+    const blockedLegacyStorage = createMemoryStorage({ failRemoveForKey: LEGACY_SESSIONS_KEY });
+    blockedLegacyStorage.setItem(LEGACY_SESSIONS_KEY, '[{"setupCompleted":true}]');
+    const legacyFail = clearLegacyPlaintextStorage(blockedLegacyStorage);
+    expect(legacyFail.ok).toBe(false);
+    expect(legacyFail.remainingKeys).toContain(LEGACY_SESSIONS_KEY);
   });
 
-  it('sanitizes older decrypted payloads with missing optional fields and out-of-range cursors', () => {
+  it('sanitizes payloads without truncating >32 columns and preserves revision', () => {
     const s = createInitialSession();
-    // Simulate older validation shape without allowedKeywords & out-of-bounds cursor
     delete s.config.columns[1].validation?.allowedKeywords;
     s.activeRow = 99;
     s.activeCol = 99;
+    s.revision = 7;
 
     const payload: DecryptedWorkspacePayload = {
       v: 1,
@@ -171,5 +201,20 @@ describe('encrypted two-slot vault storage & legacy migration', () => {
     expect(sanitized.sessions[0].activeRow).toBe(0);
     expect(sanitized.sessions[0].activeCol).toBe(s.config.columns.length - 1);
     expect(sanitized.sessions[0].config.columns[1].validation?.allowedKeywords).toEqual([]);
+    expect(sanitized.sessions[0].revision).toBe(7);
+
+    // Wide 45-column session must remain 45 columns after sanitizeSession
+    const wideCols = Array.from({ length: 45 }, (_, i) =>
+      createDefaultColumn(i, { header: `Q${i + 1}` })
+    );
+    const wideSession = {
+      ...createInitialSession(),
+      config: { ...s.config, columns: wideCols },
+      rows: [Array.from({ length: 45 }, (_, i) => String(i + 1))],
+    };
+    const sanitizedWide = sanitizeSession(wideSession);
+    expect(sanitizedWide.config.columns).toHaveLength(45);
+    expect(sanitizedWide.rows[0]).toHaveLength(45);
+    expect(sanitizedWide.rows[0][44]).toBe('45');
   });
 });

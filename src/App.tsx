@@ -18,6 +18,7 @@ import {
   SaveStatus,
   SheetConfig,
   SheetSession,
+  StorageCleanupResult,
   ThemeMode,
   VaultStatus,
   WorkspaceSecuritySettings,
@@ -30,7 +31,11 @@ import {
   VaultCorruptedError,
   VaultKeyMaterial,
 } from './utils/crypto';
-import { exportSessionToCSV, exportSessionToExcel } from './utils/exportData';
+import {
+  exportAllSessionsToExcel,
+  exportSessionToCSV,
+  exportSessionToExcel,
+} from './utils/exportData';
 import {
   buildImportedSession,
   ParsedImportWorkbook,
@@ -38,11 +43,13 @@ import {
   parseImportFile,
 } from './utils/importData';
 import {
+  appendSessionRow,
   applyConfigToSession,
   createInitialSession,
-  createPopulatedRow,
-  generateRowHeader,
-  getFirstEditableColumnIndex,
+  recordExportedRevisions,
+  resetSessionEnteredData,
+  setSessionCursor,
+  updateSessionCellValue,
 } from './utils/seqAndSuffix';
 import {
   clearLegacyPlaintextStorage,
@@ -52,10 +59,10 @@ import {
   inspectStoredWorkspace,
   loadTheme,
   parseDecryptedWorkspacePayload,
-  readAndValidateLegacyWorkspace,
   saveTheme,
   writeEncryptedVault,
 } from './utils/storage';
+import { migrateLegacyWorkspace, rotateVaultPassword } from './utils/vaultLifecycle';
 
 interface PendingImportParams {
   fileName: string;
@@ -73,6 +80,8 @@ export default function App() {
   );
   const [unlockBusy, setUnlockBusy] = useState(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
+  const [discardError, setDiscardError] = useState<string | null>(null);
+  const [legacyCleanupWarning, setLegacyCleanupWarning] = useState<string | null>(null);
 
   const [sessions, setSessions] = useState<SheetSession[]>([]);
   const [activeId, setActiveId] = useState<string>('');
@@ -85,7 +94,7 @@ export default function App() {
   const [mode, setMode] = useState<AppMode>('setup');
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [exportedSessionIds, setExportedSessionIds] = useState<Set<string>>(() => new Set());
+  const [exportedRevisions, setExportedRevisions] = useState<Record<string, number>>({});
 
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
@@ -119,13 +128,18 @@ export default function App() {
   securitySettingsRef.current = securitySettings;
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const saveStatusRef = useRef(saveStatus);
+  saveStatusRef.current = saveStatus;
 
   const skipSaveRef = useRef(false);
   const dirtyRef = useRef(false);
+  const lastSaveFailedRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
-  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const saveChainRef = useRef<Promise<boolean>>(Promise.resolve(true));
   const lockingRef = useRef(false);
-  const setupCommitRef = useRef<(() => void) | null>(null);
+  const setupCommitRef = useRef<(() => { config: SheetConfig; forceRefill: boolean }) | null>(
+    null
+  );
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const lastActivityRef = useRef<number>(Date.now());
 
@@ -144,15 +158,18 @@ export default function App() {
     }
   }, []);
 
-  const buildCurrentPayload = useCallback((): DecryptedWorkspacePayload => {
-    return {
-      v: 1,
-      sessions: sessionsRef.current,
-      activeId: activeIdRef.current,
-      echoSettings: echoSettingsRef.current,
-      securitySettings: securitySettingsRef.current,
-    };
-  }, []);
+  const buildCurrentPayload = useCallback(
+    (sessionsOverride?: SheetSession[]): DecryptedWorkspacePayload => {
+      return {
+        v: 1,
+        sessions: sessionsOverride ?? sessionsRef.current,
+        activeId: activeIdRef.current,
+        echoSettings: echoSettingsRef.current,
+        securitySettings: securitySettingsRef.current,
+      };
+    },
+    []
+  );
 
   const enqueueEncryptedSave = useCallback(
     (payloadOverride?: DecryptedWorkspacePayload): Promise<boolean> => {
@@ -168,55 +185,69 @@ export default function App() {
       dirtyRef.current = false;
       setSaveStatus('saving');
 
-      const task = saveChainRef.current.then(async () => {
+      const task = saveChainRef.current.then(async (): Promise<boolean> => {
         if (vaultStatusRef.current !== 'unlocked' || keyMaterialRef.current !== material) {
           return false;
         }
         try {
           const serialized = JSON.stringify(payload);
           const envelope = await encryptWithKeyMaterial(serialized, material);
-          // Re-verify unlocked & active key before committing to localStorage
           if (vaultStatusRef.current !== 'unlocked' || keyMaterialRef.current !== material) {
             return false;
           }
           const writeRes = writeEncryptedVault(envelope);
           if (!writeRes.ok) {
+            lastSaveFailedRef.current = true;
             setSaveStatus('error');
             setSaveError(writeRes.error);
             return false;
           }
+          lastSaveFailedRef.current = false;
           lockedEnvelopeRef.current = envelope;
           setSaveStatus('saved');
           setSaveError(null);
           return true;
         } catch (err) {
+          lastSaveFailedRef.current = true;
           setSaveStatus('error');
           setSaveError(
             err instanceof Error
               ? err.message
-              : 'Encryption or local storage write failed. Export a CSV backup now.'
+              : 'Encryption or local storage write failed. Export a backup now.'
           );
           return false;
         }
       });
 
-      saveChainRef.current = task.then(
-        () => undefined,
-        () => undefined
-      );
+      saveChainRef.current = task.catch(() => false);
       return task;
     },
     [buildCurrentPayload]
   );
 
-  const flushPendingSave = useCallback(async () => {
-    clearScheduledSave();
-    if (vaultStatusRef.current === 'unlocked' && dirtyRef.current) {
-      await enqueueEncryptedSave();
-    } else {
-      await saveChainRef.current;
-    }
-  }, [clearScheduledSave, enqueueEncryptedSave]);
+  const flushPendingSave = useCallback(
+    async (sessionsOverride?: SheetSession[]): Promise<boolean> => {
+      clearScheduledSave();
+      if (vaultStatusRef.current !== 'unlocked' || !keyMaterialRef.current) {
+        return false;
+      }
+
+      // Wait for any already-queued write first
+      const previousOk = await saveChainRef.current;
+
+      if (
+        dirtyRef.current ||
+        lastSaveFailedRef.current ||
+        !previousOk ||
+        sessionsOverride !== undefined
+      ) {
+        return enqueueEncryptedSave(buildCurrentPayload(sessionsOverride));
+      }
+
+      return true;
+    },
+    [buildCurrentPayload, clearScheduledSave, enqueueEncryptedSave]
+  );
 
   // Debounced autosave whenever unlocked workspace state changes
   useEffect(() => {
@@ -244,7 +275,7 @@ export default function App() {
     enqueueEncryptedSave,
   ]);
 
-  // Flush pending encrypted save when tab becomes hidden (never depends on beforeunload/unload)
+  // Flush pending encrypted save when tab becomes hidden
   useEffect(() => {
     function handleVisibility() {
       if (document.visibilityState === 'hidden' && vaultStatusRef.current === 'unlocked') {
@@ -258,6 +289,7 @@ export default function App() {
   const releaseMemoryAndLock = useCallback(() => {
     clearScheduledSave();
     dirtyRef.current = false;
+    lastSaveFailedRef.current = false;
     keyMaterialRef.current = null;
     pendingImportRef.current = null;
     setupCommitRef.current = null;
@@ -265,7 +297,7 @@ export default function App() {
     setSessions([]);
     setActiveId('');
     setEchoSettings({ ...DEFAULT_ECHO_SETTINGS });
-    setExportedSessionIds(new Set());
+    setExportedRevisions({});
     setImportOpen(false);
     setImportWorkbook(null);
     setImportError(null);
@@ -274,6 +306,8 @@ export default function App() {
     setShortcutsOpen(false);
     setPasswordModalOpen(false);
     setUnlockError(null);
+    setDiscardError(null);
+    setLegacyCleanupWarning(null);
 
     const inspected = inspectStoredWorkspace();
     if (inspected.status === 'locked' && inspected.envelope) {
@@ -290,21 +324,45 @@ export default function App() {
     }
   }, [clearScheduledSave]);
 
-  const handleLockWorkspace = useCallback(async () => {
-    if (vaultStatusRef.current !== 'unlocked' || lockingRef.current) return;
-    lockingRef.current = true;
-    try {
-      if (modeRef.current === 'setup') {
-        setupCommitRef.current?.();
-      }
-      // Allow React state updates from setupCommitRef to settle into refs if needed, then flush
-      await new Promise((r) => window.setTimeout(r, 0));
-      await flushPendingSave();
-    } finally {
-      releaseMemoryAndLock();
-      lockingRef.current = false;
+  const commitSetupIfNeededSynchronously = useCallback((): SheetSession[] | undefined => {
+    if (modeRef.current !== 'setup' || !setupCommitRef.current) {
+      return undefined;
     }
-  }, [flushPendingSave, releaseMemoryAndLock]);
+    const { config, forceRefill } = setupCommitRef.current();
+    return sessionsRef.current.map((s) =>
+      s.config.id === activeIdRef.current
+        ? applyConfigToSession(s, config, forceRefill)
+        : s
+    );
+  }, []);
+
+  const handleLockWorkspace = useCallback(
+    async (isInactivity = false): Promise<boolean> => {
+      if (vaultStatusRef.current !== 'unlocked' || lockingRef.current) return false;
+      lockingRef.current = true;
+      try {
+        const committedSessions = commitSetupIfNeededSynchronously();
+        const savedOk = await flushPendingSave(committedSessions);
+        if (!savedOk) {
+          // Do NOT release key or clear decrypted workspace when final save failed
+          if (isInactivity) {
+            lastActivityRef.current = Date.now();
+          }
+          setSaveStatus('error');
+          setSaveError((prev) =>
+            prev ||
+            'Cannot lock safely because the latest changes could not be saved to browser storage. Retry saving or export a backup.'
+          );
+          return false;
+        }
+        releaseMemoryAndLock();
+        return true;
+      } finally {
+        lockingRef.current = false;
+      }
+    },
+    [commitSetupIfNeededSynchronously, flushPendingSave, releaseMemoryAndLock]
+  );
 
   // Configurable inactivity auto-lock timer while unlocked
   useEffect(() => {
@@ -331,7 +389,7 @@ export default function App() {
       if (vaultStatusRef.current !== 'unlocked') return;
       const elapsed = Date.now() - lastActivityRef.current;
       if (elapsed >= securitySettings.inactivityTimeoutMs) {
-        void handleLockWorkspace();
+        void handleLockWorkspace(true);
       }
     }, 5000);
 
@@ -341,31 +399,44 @@ export default function App() {
     };
   }, [vaultStatus, securitySettings.inactivityTimeoutMs, handleLockWorkspace]);
 
-  // Export handlers that also mark sheets exported in memory
-  const markExported = useCallback((sessionId: string) => {
-    setExportedSessionIds((prev) => {
-      if (prev.has(sessionId)) return prev;
-      const next = new Set(prev);
-      next.add(sessionId);
-      return next;
-    });
-  }, []);
-
-  const handleExportCSV = useCallback(
-    (targetSession: SheetSession) => {
+  // Export handlers recording revision ONLY after export call completes without throwing
+  const handleExportCSV = useCallback((targetSession: SheetSession) => {
+    try {
       exportSessionToCSV(targetSession);
-      markExported(targetSession.config.id);
-    },
-    [markExported]
-  );
+      setExportedRevisions((prev) => recordExportedRevisions(prev, [targetSession]));
+      setSaveError((prev) => (saveStatusRef.current === 'error' ? prev : null));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to export CSV.';
+      setSaveError(msg);
+      throw err;
+    }
+  }, []);
 
   const handleExportExcel = useCallback(
     async (targetSession: SheetSession, format: 'xlsx' | 'xls') => {
-      await exportSessionToExcel(targetSession, format);
-      markExported(targetSession.config.id);
+      try {
+        await exportSessionToExcel(targetSession, format);
+        setExportedRevisions((prev) => recordExportedRevisions(prev, [targetSession]));
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : `Failed to export .${format}.`;
+        setSaveError(msg);
+        throw err;
+      }
     },
-    [markExported]
+    []
   );
+
+  const handleExportAllExcel = useCallback(async () => {
+    const all = sessionsRef.current;
+    try {
+      await exportAllSessionsToExcel(all);
+      setExportedRevisions((prev) => recordExportedRevisions(prev, all));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to export combined workbook.';
+      setSaveError(msg);
+      throw err;
+    }
+  }, []);
 
   // Unlock encrypted workspace
   const handleUnlockWorkspace = useCallback(async (password: string) => {
@@ -379,6 +450,7 @@ export default function App() {
 
     setUnlockBusy(true);
     setUnlockError(null);
+    setDiscardError(null);
     try {
       const { plaintextJson, material, envelope } = await decryptEnvelopeWithPassword(
         env,
@@ -388,6 +460,7 @@ export default function App() {
 
       skipSaveRef.current = false;
       dirtyRef.current = false;
+      lastSaveFailedRef.current = false;
       keyMaterialRef.current = material;
       lockedEnvelopeRef.current = envelope;
 
@@ -398,7 +471,7 @@ export default function App() {
       setActiveId(restoredActive.config.id);
       setEchoSettings(payload.echoSettings);
       setSecuritySettings(payload.securitySettings);
-      setExportedSessionIds(new Set());
+      setExportedRevisions({});
       setSaveStatus('saved');
       setSaveError(null);
       setErasedNotice(false);
@@ -422,18 +495,28 @@ export default function App() {
     }
   }, []);
 
-  // Discard saved/corrupted/legacy workspace after confirmation
+  // Discard saved/corrupted/legacy workspace after verified storage cleanup
   const handleDiscardWorkspace = useCallback(() => {
+    setDiscardError(null);
+    const cleanup = clearWorkspaceStorage();
+    if (!cleanup.ok) {
+      setDiscardError(
+        cleanup.error ||
+          'Could not verify removal of all stored workspace entries. Please retry.'
+      );
+      return;
+    }
     clearScheduledSave();
     dirtyRef.current = false;
+    lastSaveFailedRef.current = false;
     keyMaterialRef.current = null;
     lockedEnvelopeRef.current = null;
     pendingImportRef.current = null;
-    clearWorkspaceStorage();
     setSessions([]);
     setActiveId('');
     setUnlockError(null);
     setCorruptedReason(undefined);
+    setLegacyCleanupWarning(null);
     setSaveStatus('idle');
     setSaveError(null);
     setVaultStatus('none');
@@ -445,30 +528,63 @@ export default function App() {
       setPasswordModalBusy(true);
       setPasswordModalError(null);
       try {
+        if (passwordModalMode === 'migrate') {
+          const migrated = await migrateLegacyWorkspace({
+            password,
+            inactivityTimeoutMs,
+          });
+          if (!migrated.ok) {
+            setPasswordModalError(migrated.error);
+            return;
+          }
+
+          pendingImportRef.current = null;
+          skipSaveRef.current = false;
+          dirtyRef.current = false;
+          lastSaveFailedRef.current = false;
+          keyMaterialRef.current = migrated.material;
+          lockedEnvelopeRef.current = migrated.envelope;
+
+          const active =
+            migrated.payload.sessions.find((s) => s.config.id === migrated.payload.activeId) ??
+            migrated.payload.sessions[0];
+
+          setSessions(migrated.payload.sessions);
+          setActiveId(active.config.id);
+          setEchoSettings(migrated.payload.echoSettings);
+          setSecuritySettings(migrated.payload.securitySettings);
+          setExportedRevisions({});
+          setImportNotice(null);
+          setErasedNotice(false);
+          setSaveStatus('saved');
+          setSaveError(null);
+          setLegacyCleanupWarning(
+            migrated.cleanup.ok
+              ? null
+              : migrated.cleanup.error ||
+                  'Workspace was encrypted, but previous plaintext legacy keys could not be verified deleted.'
+          );
+          setMode(active.setupCompleted ? 'entry' : 'setup');
+          setSetupNonce((n) => n + 1);
+          setPasswordModalOpen(false);
+          setVaultStatus('unlocked');
+          return;
+        }
+
         const material = await createVaultKeyMaterial(password);
         const nextSec: WorkspaceSecuritySettings = { inactivityTimeoutMs };
 
         let nextSessions: SheetSession[];
         let nextActiveId: string;
-        let nextEcho: EchoSettings = { ...DEFAULT_ECHO_SETTINGS };
-        let nextMode: AppMode = 'setup';
+        const nextEcho: EchoSettings = { ...DEFAULT_ECHO_SETTINGS };
         let nextNotice: string | null = null;
 
-        if (passwordModalMode === 'migrate') {
-          const legacy = readAndValidateLegacyWorkspace();
-          nextSessions = legacy.sessions;
-          nextActiveId = legacy.activeId;
-          nextEcho = legacy.echoSettings;
-          const active =
-            nextSessions.find((s) => s.config.id === nextActiveId) ?? nextSessions[0];
-          nextMode = active.setupCompleted ? 'entry' : 'setup';
-        } else if (pendingImportRef.current) {
+        if (pendingImportRef.current) {
           const pending = pendingImportRef.current;
           const {
             session: importedSession,
             missingHeaderCount,
             importedRowCount,
-            truncatedColumnCount,
           } = buildImportedSession(
             pending.fileName,
             pending.table,
@@ -477,7 +593,6 @@ export default function App() {
           );
           nextSessions = [importedSession];
           nextActiveId = importedSession.config.id;
-          nextMode = 'setup';
 
           const colWord = importedSession.config.columns.length === 1 ? 'column' : 'columns';
           const rowPart =
@@ -488,16 +603,11 @@ export default function App() {
             missingHeaderCount > 0
               ? ` Fill in the ${missingHeaderCount} missing column ${missingHeaderCount === 1 ? 'header' : 'headers'} highlighted below before starting Fast Entry.`
               : ' Review column headers or modes below, then start Fast Entry.';
-          const truncPart =
-            truncatedColumnCount > 0
-              ? ` Note: ${truncatedColumnCount} extra ${truncatedColumnCount === 1 ? 'column beyond 32 was' : 'columns beyond 32 were'} omitted.`
-              : '';
-          nextNotice = `Imported ${rowPart}${importedSession.config.columns.length} ${colWord} from ${pending.fileName}.${missingPart}${truncPart}`;
+          nextNotice = `Imported ${rowPart}${importedSession.config.columns.length} ${colWord} from ${pending.fileName}.${missingPart}`;
         } else {
           const initial = createInitialSession();
           nextSessions = [initial];
           nextActiveId = initial.config.id;
-          nextMode = 'setup';
         }
 
         const payload: DecryptedWorkspacePayload = {
@@ -515,13 +625,10 @@ export default function App() {
           return;
         }
 
-        if (passwordModalMode === 'migrate') {
-          clearLegacyPlaintextStorage();
-        }
-
         pendingImportRef.current = null;
         skipSaveRef.current = false;
         dirtyRef.current = false;
+        lastSaveFailedRef.current = false;
         keyMaterialRef.current = material;
         lockedEnvelopeRef.current = envelope;
 
@@ -529,12 +636,13 @@ export default function App() {
         setActiveId(nextActiveId);
         setEchoSettings(nextEcho);
         setSecuritySettings(nextSec);
-        setExportedSessionIds(new Set());
+        setExportedRevisions({});
         setImportNotice(nextNotice);
         setErasedNotice(false);
+        setLegacyCleanupWarning(null);
         setSaveStatus('saved');
         setSaveError(null);
-        setMode(nextMode);
+        setMode('setup');
         setSetupNonce((n) => n + 1);
         setPasswordModalOpen(false);
         setVaultStatus('unlocked');
@@ -564,45 +672,49 @@ export default function App() {
     [buildCurrentPayload, enqueueEncryptedSave]
   );
 
-  // Change password while unlocked (verifies current password first)
+  // Rotate password safely across both storage slots
   const handleChangePassword = useCallback(
     async (currentPassword: string, newPassword: string, inactivityTimeoutMs: number) => {
       setPasswordModalBusy(true);
       setPasswordModalError(null);
       try {
-        await flushPendingSave();
-        const env = lockedEnvelopeRef.current ?? inspectStoredWorkspace().envelope;
-        if (!env) {
-          setPasswordModalError('No encrypted snapshot available to verify current password.');
+        const committedSessions = commitSetupIfNeededSynchronously();
+        const savedOk = await flushPendingSave(committedSessions);
+        if (!savedOk) {
+          setPasswordModalError(
+            'Could not save pending changes before rotating password. Resolve storage error or export a backup first.'
+          );
           return;
         }
 
-        try {
-          await decryptEnvelopeWithPassword(env, currentPassword);
-        } catch {
-          setPasswordModalError('Current password is incorrect.');
-          return;
-        }
-
-        const newMaterial = await createVaultKeyMaterial(newPassword);
         const nextSec: WorkspaceSecuritySettings = { inactivityTimeoutMs };
-        const nextPayload: DecryptedWorkspacePayload = {
-          ...buildCurrentPayload(),
+        const latestPayload: DecryptedWorkspacePayload = {
+          ...buildCurrentPayload(committedSessions),
           securitySettings: nextSec,
         };
-        const newEnvelope = await encryptWithKeyMaterial(
-          JSON.stringify(nextPayload),
-          newMaterial
-        );
-        const writeRes = writeEncryptedVault(newEnvelope);
-        if (!writeRes.ok) {
-          setPasswordModalError(writeRes.error);
+
+        const rotated = await rotateVaultPassword({
+          currentPassword,
+          newPassword,
+          payload: latestPayload,
+        });
+
+        if (!rotated.ok) {
+          if (rotated.rotatedPrimary && rotated.material && rotated.envelope) {
+            keyMaterialRef.current = rotated.material;
+            lockedEnvelopeRef.current = rotated.envelope;
+            setSecuritySettings(nextSec);
+            setSaveError(rotated.error);
+            setSaveStatus('error');
+          }
+          setPasswordModalError(rotated.error);
           return;
         }
 
-        keyMaterialRef.current = newMaterial;
-        lockedEnvelopeRef.current = newEnvelope;
+        keyMaterialRef.current = rotated.material;
+        lockedEnvelopeRef.current = rotated.envelope;
         dirtyRef.current = false;
+        lastSaveFailedRef.current = false;
         setSecuritySettings(nextSec);
         setSaveStatus('saved');
         setSaveError(null);
@@ -615,7 +727,7 @@ export default function App() {
         setPasswordModalBusy(false);
       }
     },
-    [buildCurrentPayload, flushPendingSave]
+    [buildCurrentPayload, commitSetupIfNeededSynchronously, flushPendingSave]
   );
 
   const updateActiveSession = useCallback(
@@ -631,56 +743,24 @@ export default function App() {
 
   const handleUpdateCell = useCallback(
     (row: number, col: number, value: string) => {
-      updateActiveSession((prev) => {
-        if (prev.rows[row]?.[col] === value) return prev;
-        const nextRows = prev.rows.map((r, rIdx) => {
-          if (rIdx !== row) return r;
-          const copy = [...r];
-          copy[col] = value;
-          return copy;
-        });
-        return {
-          ...prev,
-          rows: nextRows,
-          updatedAt: Date.now(),
-        };
-      });
+      updateActiveSession((prev) => updateSessionCellValue(prev, row, col, value));
     },
     [updateActiveSession]
   );
 
   const handleSetCursor = useCallback(
     (row: number, col: number) => {
-      updateActiveSession((prev) => {
-        const clampedRow = Math.max(0, Math.min(prev.rows.length - 1, row));
-        const clampedCol = Math.max(0, Math.min(prev.config.columns.length - 1, col));
-        if (prev.activeRow === clampedRow && prev.activeCol === clampedCol) return prev;
-        return {
-          ...prev,
-          activeRow: clampedRow,
-          activeCol: clampedCol,
-        };
-      });
+      // Cursor navigation alone does NOT bump revision or invalidate export status
+      setSessions((prevList) =>
+        prevList.map((s) => (s.config.id === activeId ? setSessionCursor(s, row, col) : s))
+      );
     },
-    [updateActiveSession]
+    [activeId]
   );
 
   const handleAddRow = useCallback(
     (focusNewRow = true) => {
-      updateActiveSession((prev) => {
-        const nextIndex = prev.rows.length;
-        const newRow = createPopulatedRow(prev.config.columns, nextIndex);
-        const newHeader = generateRowHeader(prev.config, nextIndex);
-        const firstEditable = getFirstEditableColumnIndex(prev.config);
-        return {
-          ...prev,
-          rows: [...prev.rows, newRow],
-          rowHeaders: [...prev.rowHeaders, newHeader],
-          activeRow: focusNewRow ? nextIndex : prev.activeRow,
-          activeCol: focusNewRow ? firstEditable : prev.activeCol,
-          updatedAt: Date.now(),
-        };
-      });
+      updateActiveSession((prev) => appendSessionRow(prev, focusNewRow));
     },
     [updateActiveSession]
   );
@@ -707,24 +787,15 @@ export default function App() {
     [mode]
   );
 
-  const registerSetupCommit = useCallback((fn: (() => void) | null) => {
-    setupCommitRef.current = fn;
-  }, []);
+  const registerSetupCommit = useCallback(
+    (fn: (() => { config: SheetConfig; forceRefill: boolean }) | null) => {
+      setupCommitRef.current = fn;
+    },
+    []
+  );
 
   const handleResetAllData = useCallback(() => {
-    updateActiveSession((prev) => {
-      const count = Math.max(1, prev.config.initialRowCount);
-      const freshRows = Array.from({ length: count }, (_, r) =>
-        createPopulatedRow(prev.config.columns, r)
-      );
-      return {
-        ...prev,
-        rows: freshRows,
-        activeRow: 0,
-        activeCol: getFirstEditableColumnIndex(prev.config),
-        updatedAt: Date.now(),
-      };
-    });
+    updateActiveSession((prev) => resetSessionEnteredData(prev));
   }, [updateActiveSession]);
 
   const handleCreateNewSession = useCallback(() => {
@@ -749,42 +820,34 @@ export default function App() {
     [sessions, activeId]
   );
 
-  const handleConfirmDoneEraseAll = useCallback(
-    async (exportUnexportedFirst: boolean) => {
-      if (exportUnexportedFirst) {
-        const unexported = sessionsRef.current.filter(
-          (s) => !exportedSessionIds.has(s.config.id)
-        );
-        for (let i = 0; i < unexported.length; i++) {
-          handleExportCSV(unexported[i]);
-          if (i < unexported.length - 1) {
-            await new Promise((r) => window.setTimeout(r, 150));
-          }
-        }
-      }
+  const handleConfirmFinalizeErase = useCallback((): StorageCleanupResult => {
+    const cleanup = clearWorkspaceStorage();
+    if (!cleanup.ok) {
+      return cleanup;
+    }
 
-      clearScheduledSave();
-      skipSaveRef.current = true;
-      dirtyRef.current = false;
-      keyMaterialRef.current = null;
-      lockedEnvelopeRef.current = null;
-      pendingImportRef.current = null;
-      clearWorkspaceStorage();
+    clearScheduledSave();
+    skipSaveRef.current = true;
+    dirtyRef.current = false;
+    lastSaveFailedRef.current = false;
+    keyMaterialRef.current = null;
+    lockedEnvelopeRef.current = null;
+    pendingImportRef.current = null;
 
-      setSessions([]);
-      setActiveId('');
-      setEchoSettings({ ...DEFAULT_ECHO_SETTINGS });
-      setSecuritySettings({ ...DEFAULT_SECURITY_SETTINGS });
-      setExportedSessionIds(new Set());
-      setDoneOpen(false);
-      setImportNotice(null);
-      setSaveStatus('idle');
-      setSaveError(null);
-      setErasedNotice(true);
-      setVaultStatus('none');
-    },
-    [clearScheduledSave, exportedSessionIds, handleExportCSV]
-  );
+    setSessions([]);
+    setActiveId('');
+    setEchoSettings({ ...DEFAULT_ECHO_SETTINGS });
+    setSecuritySettings({ ...DEFAULT_SECURITY_SETTINGS });
+    setExportedRevisions({});
+    setDoneOpen(false);
+    setImportNotice(null);
+    setLegacyCleanupWarning(null);
+    setSaveStatus('idle');
+    setSaveError(null);
+    setErasedNotice(true);
+    setVaultStatus('none');
+    return cleanup;
+  }, [clearScheduledSave]);
 
   const activeHasEnteredData =
     vaultStatus === 'unlocked' &&
@@ -857,7 +920,6 @@ export default function App() {
         session: importedSession,
         missingHeaderCount,
         importedRowCount,
-        truncatedColumnCount,
       } = buildImportedSession(
         importWorkbook.fileName,
         table,
@@ -884,13 +946,9 @@ export default function App() {
         missingHeaderCount > 0
           ? ` Fill in the ${missingHeaderCount} missing column ${missingHeaderCount === 1 ? 'header' : 'headers'} highlighted below before starting Fast Entry.`
           : ' Review column headers or modes below, then start Fast Entry.';
-      const truncPart =
-        truncatedColumnCount > 0
-          ? ` Note: ${truncatedColumnCount} extra ${truncatedColumnCount === 1 ? 'column beyond 32 was' : 'columns beyond 32 were'} omitted.`
-          : '';
 
       setImportNotice(
-        `Imported ${rowPart}${importedSession.config.columns.length} ${colWord} from ${importWorkbook.fileName}.${missingPart}${truncPart}`
+        `Imported ${rowPart}${importedSession.config.columns.length} ${colWord} from ${importWorkbook.fileName}.${missingPart}`
       );
       setSetupNonce((n) => n + 1);
       setImportOpen(false);
@@ -904,7 +962,6 @@ export default function App() {
     function onKeyDown(e: KeyboardEvent) {
       const mod = e.ctrlKey || e.metaKey;
 
-      // Theme toggle always available
       if (mod && !e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
         setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
@@ -917,13 +974,17 @@ export default function App() {
 
       if (mod && e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
-        void handleLockWorkspace();
+        void handleLockWorkspace(false);
         return;
       }
 
       if (mod && e.key.toLowerCase() === 'd') {
         e.preventDefault();
-        handleExportCSV(activeSession);
+        try {
+          handleExportCSV(activeSession);
+        } catch {
+          // error state already set in handleExportCSV
+        }
         return;
       }
 
@@ -971,7 +1032,7 @@ export default function App() {
           setPasswordModalError(null);
           setPasswordModalOpen(true);
         }}
-        onLockWorkspace={() => void handleLockWorkspace()}
+        onLockWorkspace={() => void handleLockWorkspace(false)}
         onExportCSV={handleExportCSV}
         onExportExcel={handleExportExcel}
         session={activeSession}
@@ -995,6 +1056,36 @@ export default function App() {
         </div>
       )}
 
+      {vaultStatus === 'unlocked' && legacyCleanupWarning && (
+        <div
+          role="alert"
+          className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900"
+        >
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>
+                {legacyCleanupWarning} Encrypted workspace is active, but older unencrypted storage keys may still remain.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const retry = clearLegacyPlaintextStorage();
+                if (retry.ok) {
+                  setLegacyCleanupWarning(null);
+                } else {
+                  setLegacyCleanupWarning(retry.error || 'Legacy cleanup still failing.');
+                }
+              }}
+              className="px-2.5 py-1 font-semibold rounded bg-amber-600 hover:bg-amber-700 text-white shrink-0"
+            >
+              Retry Plaintext Cleanup
+            </button>
+          </div>
+        </div>
+      )}
+
       {vaultStatus === 'unlocked' && saveStatus === 'error' && saveError && (
         <div
           role="alert"
@@ -1008,14 +1099,20 @@ export default function App() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => void enqueueEncryptedSave()}
+                onClick={() => void flushPendingSave(commitSetupIfNeededSynchronously())}
                 className="px-2.5 py-1 font-semibold rounded bg-red-600 hover:bg-red-700 text-white"
               >
                 Retry Save
               </button>
               <button
                 type="button"
-                onClick={() => handleExportCSV(activeSession)}
+                onClick={() => {
+                  try {
+                    handleExportCSV(activeSession);
+                  } catch {
+                    // surfaced above
+                  }
+                }}
                 className="px-2.5 py-1 font-semibold rounded border border-red-300 dark:border-red-700 bg-white dark:bg-slate-900 text-red-700 dark:text-red-200"
               >
                 Download CSV Backup
@@ -1031,11 +1128,13 @@ export default function App() {
           corruptedReason={corruptedReason}
           unlockBusy={unlockBusy}
           unlockError={unlockError}
+          discardError={discardError}
           onUnlock={handleUnlockWorkspace}
           onDiscardWorkspace={handleDiscardWorkspace}
           onStartNewWorkspace={() => {
             pendingImportRef.current = null;
             setErasedNotice(false);
+            setDiscardError(null);
             setPasswordModalMode('create');
             setPasswordModalError(null);
             setPasswordModalOpen(true);
@@ -1043,6 +1142,7 @@ export default function App() {
           onTriggerImport={handleTriggerImport}
           onEncryptLegacyWorkspace={() => {
             pendingImportRef.current = null;
+            setDiscardError(null);
             setPasswordModalMode('migrate');
             setPasswordModalError(null);
             setPasswordModalOpen(true);
@@ -1141,11 +1241,12 @@ export default function App() {
         open={doneOpen}
         sessions={sessions}
         activeId={activeId}
-        exportedSessionIds={exportedSessionIds}
+        exportedRevisions={exportedRevisions}
         onExportCSV={handleExportCSV}
         onExportExcel={handleExportExcel}
+        onExportAllExcel={handleExportAllExcel}
         onCancel={() => setDoneOpen(false)}
-        onConfirmEraseAll={handleConfirmDoneEraseAll}
+        onConfirmFinalize={handleConfirmFinalizeErase}
       />
     </div>
   );

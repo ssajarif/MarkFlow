@@ -13,7 +13,9 @@ interface SetupViewProps {
   session: SheetSession;
   onApplySetup: (nextConfig: SheetConfig, forceRefillSequential: boolean, navigateToEntry?: boolean) => void;
   onResetAllData: () => void;
-  registerCommit?: (fn: (() => void) | null) => void;
+  registerCommit?: (
+    fn: (() => { config: SheetConfig; forceRefill: boolean }) | null
+  ) => void;
   onTriggerImport?: () => void;
   importNotice?: string | null;
   onDismissImportNotice?: () => void;
@@ -95,7 +97,7 @@ export function SetupView({
   }
 
   function setColumnCount(nextCount: number) {
-    const clamped = Math.max(1, Math.min(32, nextCount));
+    const clamped = Math.max(1, nextCount);
     if (clamped === config.columns.length) {
       setColCountText(String(clamped));
       return;
@@ -211,7 +213,9 @@ export function SetupView({
   useEffect(() => {
     if (!registerCommit) return;
     registerCommit(() => {
-      onApplySetup(buildFinalConfig(), forceRefill, false);
+      const next = buildFinalConfig();
+      onApplySetup(next, forceRefill, false);
+      return { config: next, forceRefill };
     });
     return () => registerCommit(null);
   }, [registerCommit, buildFinalConfig, forceRefill, onApplySetup]);
@@ -335,7 +339,6 @@ export function SetupView({
                 id="column-count"
                 type="number"
                 min={1}
-                max={32}
                 value={colCountText}
                 onChange={(e) => {
                   const val = e.target.value;

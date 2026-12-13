@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import * as XLSX from 'xlsx';
 import {
+  buildCombinedWorkbookBuffer,
   buildExportMatrix,
+  buildUniqueExcelSheetNames,
+  exportSessionToExcel,
   generateCSVString,
   neutralizeSpreadsheetFormula,
   parseCellForExcel,
 } from '../exportData';
-import { createInitialSession } from '../seqAndSuffix';
+import { createDefaultColumn, createInitialSession } from '../seqAndSuffix';
 
-describe('exportData formatting & formula injection protection', () => {
+describe('exportData formatting, formula injection protection & combined workbook', () => {
   it('neutralizes spreadsheet formula starters while preserving genuine negative scores', () => {
     expect(neutralizeSpreadsheetFormula('-5')).toBe('-5');
     expect(neutralizeSpreadsheetFormula('-2.5')).toBe('-2.5');
@@ -41,5 +45,56 @@ describe('exportData formatting & formula injection protection', () => {
     const csv = generateCSVString(session);
     expect(csv).toContain('2106001,18,-1.5');
     expect(csv).toContain(`"'=HYPERLINK(""http://x"")"`);
+  });
+
+  it('normalizes duplicate, case-colliding, forbidden-character, and >31-char Excel sheet names uniquely', () => {
+    const names = buildUniqueExcelSheetNames([
+      'Exam:Batch/1?*[Test]',
+      'exam:batch/1?*[test]',
+      'VeryLongExaminationBatchTitleExceeding31Chars A',
+      'VeryLongExaminationBatchTitleExceeding31Chars B',
+      '',
+    ]);
+
+    expect(names).toHaveLength(5);
+    // All unique case-insensitively
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(5);
+    for (const name of names) {
+      expect(name.length).toBeLessThanOrEqual(31);
+      expect(name.length).toBeGreaterThan(0);
+      expect(name).not.toMatch(/[:\\/?*[\]]/);
+    }
+  });
+
+  it('builds a multi-sheet .xlsx workbook buffer containing every sheet accurately', async () => {
+    const s1 = createInitialSession();
+    s1.config.name = 'Physics MidTerm [Batch 1]';
+    s1.rows = [['2106001', '15', '25', '40']];
+
+    const s2 = createInitialSession();
+    s2.config.name = 'Physics MidTerm [Batch 1]'; // intentional duplicate
+    s2.rows = [['2106001', '19', '28', '47']];
+
+    const buffer = await buildCombinedWorkbookBuffer([s1, s2]);
+    const wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
+
+    expect(wb.SheetNames).toHaveLength(2);
+    expect(new Set(wb.SheetNames.map((n) => n.toLowerCase())).size).toBe(2);
+
+    const rowsSheet1 = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 }) as unknown[][];
+    const rowsSheet2 = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[1]], { header: 1 }) as unknown[][];
+
+    expect(rowsSheet1[1]).toEqual([2106001, 15, 25, 40]);
+    expect(rowsSheet2[1]).toEqual([2106001, 19, 28, 47]);
+  });
+
+  it('throws loudly when exporting >256 columns to legacy .xls format', async () => {
+    const wide = createInitialSession();
+    wide.config.columns = Array.from({ length: 260 }, (_, i) =>
+      createDefaultColumn(i, { header: `C${i + 1}` })
+    );
+    wide.rows = [Array.from({ length: 260 }, () => '1')];
+
+    await expect(exportSessionToExcel(wide, 'xls')).rejects.toThrow(/256/);
   });
 });

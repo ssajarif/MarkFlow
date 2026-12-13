@@ -6,6 +6,7 @@ import {
   EncryptedWorkspaceEnvelope,
   SheetConfig,
   SheetSession,
+  StorageCleanupResult,
   ThemeMode,
   VaultInspectionResult,
   WorkspaceSecuritySettings,
@@ -28,6 +29,19 @@ export const LEGACY_ECHO_KEY = 'scriptentry_echo_v1';
 
 const THEME_KEY = 'scriptentry_theme';
 
+export const LEGACY_KEYS = [
+  LEGACY_SESSIONS_KEY,
+  LEGACY_ACTIVE_ID_KEY,
+  LEGACY_ECHO_KEY,
+] as const;
+
+export const ALL_WORKSPACE_STORAGE_KEYS = [
+  VAULT_SLOT_A_KEY,
+  VAULT_SLOT_B_KEY,
+  VAULT_PTR_KEY,
+  ...LEGACY_KEYS,
+] as const;
+
 export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   displayMs: 1200,
   pauseMs: 400,
@@ -44,7 +58,7 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
-function getBrowserStorage(): StorageLike | null {
+export function getBrowserStorage(): StorageLike | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       return window.localStorage;
@@ -53,6 +67,10 @@ function getBrowserStorage(): StorageLike | null {
     return null;
   }
   return null;
+}
+
+export function getSlotKey(slot: 'a' | 'b'): string {
+  return slot === 'a' ? VAULT_SLOT_A_KEY : VAULT_SLOT_B_KEY;
 }
 
 export function sanitizeEchoSettings(raw: unknown): EchoSettings {
@@ -163,7 +181,8 @@ export function sanitizeSession(raw: unknown): SheetSession {
 
   const obj = raw as Partial<SheetSession>;
   const rawCfg = (obj.config ?? {}) as Partial<SheetConfig>;
-  const rawCols = Array.isArray(rawCfg.columns) ? rawCfg.columns.slice(0, 32) : [];
+  // Preserve all imported/configured columns without arbitrary truncation
+  const rawCols = Array.isArray(rawCfg.columns) ? rawCfg.columns : [];
   const columns =
     rawCols.length > 0 ? rawCols.map((c, idx) => sanitizeColumn(c, idx)) : fallback.config.columns;
 
@@ -225,6 +244,10 @@ export function sanitizeSession(raw: unknown): SheetSession {
         ? obj.updatedAt
         : Date.now(),
     setupCompleted: Boolean(obj.setupCompleted),
+    revision:
+      typeof obj.revision === 'number' && Number.isFinite(obj.revision) && obj.revision >= 0
+        ? Math.trunc(obj.revision)
+        : 0,
   };
 }
 
@@ -262,12 +285,12 @@ export function parseDecryptedWorkspacePayload(plaintextJson: string): Decrypted
   return sanitizeWorkspacePayload(parsed);
 }
 
-function tryReadSlot(
+export function readAndValidateSlotEnvelope(
   storage: StorageLike,
-  key: string
+  slot: 'a' | 'b'
 ): EncryptedWorkspaceEnvelope | null {
   try {
-    const raw = storage.getItem(key);
+    const raw = storage.getItem(getSlotKey(slot));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const validated = validateEnvelope(parsed);
@@ -294,31 +317,72 @@ function isUntouchedDefaultLegacy(rawSessions: unknown): boolean {
   return !hasAnyEntered;
 }
 
+function removeAndVerifyKeys(
+  storage: StorageLike | null,
+  keys: readonly string[],
+  label: string
+): StorageCleanupResult {
+  if (!storage) {
+    return {
+      ok: false,
+      remainingKeys: [...keys],
+      error: `Browser storage is unavailable; could not remove ${label}.`,
+    };
+  }
+
+  const errors: string[] = [];
+  for (const key of keys) {
+    try {
+      storage.removeItem(key);
+    } catch (err) {
+      errors.push(
+        err instanceof Error ? `${key}: ${err.message}` : `${key}: removal failed`
+      );
+    }
+  }
+
+  const remainingKeys: string[] = [];
+  for (const key of keys) {
+    try {
+      if (storage.getItem(key) !== null) {
+        remainingKeys.push(key);
+      }
+    } catch (err) {
+      remainingKeys.push(key);
+      errors.push(
+        err instanceof Error ? `${key}: ${err.message}` : `${key}: verification failed`
+      );
+    }
+  }
+
+  if (remainingKeys.length > 0 || errors.length > 0) {
+    return {
+      ok: false,
+      remainingKeys,
+      error:
+        remainingKeys.length > 0
+          ? `Could not verify removal of ${label} (${remainingKeys.join(', ')}).`
+          : `Storage error while verifying cleanup of ${label}: ${errors.join('; ')}`,
+    };
+  }
+
+  return { ok: true, remainingKeys: [] };
+}
+
 export function clearLegacyPlaintextStorage(
   storage: StorageLike | null = getBrowserStorage()
-): void {
-  if (!storage) return;
-  try {
-    storage.removeItem(LEGACY_SESSIONS_KEY);
-    storage.removeItem(LEGACY_ACTIVE_ID_KEY);
-    storage.removeItem(LEGACY_ECHO_KEY);
-  } catch {
-    // ignore
-  }
+): StorageCleanupResult {
+  return removeAndVerifyKeys(storage, LEGACY_KEYS, 'legacy plaintext keys');
 }
 
 export function clearWorkspaceStorage(
   storage: StorageLike | null = getBrowserStorage()
-): void {
-  if (!storage) return;
-  try {
-    storage.removeItem(VAULT_SLOT_A_KEY);
-    storage.removeItem(VAULT_SLOT_B_KEY);
-    storage.removeItem(VAULT_PTR_KEY);
-  } catch {
-    // ignore
-  }
-  clearLegacyPlaintextStorage(storage);
+): StorageCleanupResult {
+  return removeAndVerifyKeys(
+    storage,
+    ALL_WORKSPACE_STORAGE_KEYS,
+    'encrypted vault and legacy workspace keys'
+  );
 }
 
 export function inspectStoredWorkspace(
@@ -346,15 +410,13 @@ export function inspectStoredWorkspace(
   if (hasAnyVaultEntry) {
     const primarySlot: 'a' | 'b' = ptr === 'b' ? 'b' : 'a';
     const backupSlot: 'a' | 'b' = primarySlot === 'a' ? 'b' : 'a';
-    const primaryKey = primarySlot === 'a' ? VAULT_SLOT_A_KEY : VAULT_SLOT_B_KEY;
-    const backupKey = backupSlot === 'a' ? VAULT_SLOT_A_KEY : VAULT_SLOT_B_KEY;
 
-    const primaryEnv = tryReadSlot(storage, primaryKey);
+    const primaryEnv = readAndValidateSlotEnvelope(storage, primarySlot);
     if (primaryEnv) {
       return { status: 'locked', envelope: primaryEnv };
     }
 
-    const backupEnv = tryReadSlot(storage, backupKey);
+    const backupEnv = readAndValidateSlotEnvelope(storage, backupSlot);
     if (backupEnv) {
       try {
         storage.setItem(VAULT_PTR_KEY, backupSlot);
@@ -379,7 +441,10 @@ export function inspectStoredWorkspace(
       const parsed = JSON.parse(legacyRaw);
       if (Array.isArray(parsed) && parsed.length > 0) {
         if (isUntouchedDefaultLegacy(parsed)) {
-          clearLegacyPlaintextStorage(storage);
+          const clean = clearLegacyPlaintextStorage(storage);
+          if (!clean.ok) {
+            return { status: 'legacy_migration', envelope: null };
+          }
           return { status: 'none', envelope: null };
         }
         return { status: 'legacy_migration', envelope: null };
@@ -445,10 +510,12 @@ export function readAndValidateLegacyWorkspace(
   };
 }
 
-export function writeEncryptedVault(
+export function writeSlotAndVerify(
+  slot: 'a' | 'b',
   envelope: EncryptedWorkspaceEnvelope,
-  storage: StorageLike | null = getBrowserStorage()
-): { ok: true; slot: 'a' | 'b' } | { ok: false; error: string } {
+  storage: StorageLike | null = getBrowserStorage(),
+  updatePointer = true
+): { ok: true; envelope: EncryptedWorkspaceEnvelope } | { ok: false; error: string } {
   const validated = validateEnvelope(envelope);
   if (!validated.valid) {
     return { ok: false, error: `Refused to save invalid encrypted envelope: ${validated.reason}` };
@@ -460,29 +527,73 @@ export function writeEncryptedVault(
     };
   }
 
-  try {
-    const currentPtr = storage.getItem(VAULT_PTR_KEY);
-    const targetSlot: 'a' | 'b' = currentPtr === 'a' ? 'b' : 'a';
-    const targetKey = targetSlot === 'a' ? VAULT_SLOT_A_KEY : VAULT_SLOT_B_KEY;
-    const serialized = JSON.stringify(validated.envelope);
+  const slotKey = getSlotKey(slot);
+  const serialized = JSON.stringify(validated.envelope);
 
-    storage.setItem(targetKey, serialized);
-    if (storage.getItem(targetKey) !== serialized) {
+  try {
+    storage.setItem(slotKey, serialized);
+    if (storage.getItem(slotKey) !== serialized) {
       return {
         ok: false,
-        error: 'Storage verification failed after writing. Previous recovery snapshot kept intact.',
+        error: 'Storage verification failed after writing encrypted slot.',
       };
     }
 
-    storage.setItem(VAULT_PTR_KEY, targetSlot);
-    return { ok: true, slot: targetSlot };
+    const readEnv = readAndValidateSlotEnvelope(storage, slot);
+    if (!readEnv || readEnv.ct !== validated.envelope.ct || readEnv.iv !== validated.envelope.iv) {
+      return {
+        ok: false,
+        error: 'Encrypted envelope validation failed on readback.',
+      };
+    }
+
+    if (updatePointer) {
+      storage.setItem(VAULT_PTR_KEY, slot);
+      if (storage.getItem(VAULT_PTR_KEY) !== slot) {
+        return {
+          ok: false,
+          error: 'Could not update active vault pointer after writing slot.',
+        };
+      }
+    }
+
+    return { ok: true, envelope: readEnv };
   } catch {
     return {
       ok: false,
       error:
-        'Could not save encrypted workspace (storage full or blocked). Previous valid recovery snapshot was preserved — export a CSV backup.',
+        'Could not save encrypted workspace (storage full or blocked). Previous valid recovery snapshot was preserved — export a backup.',
     };
   }
+}
+
+export function writeEncryptedVault(
+  envelope: EncryptedWorkspaceEnvelope,
+  storage: StorageLike | null = getBrowserStorage()
+): { ok: true; slot: 'a' | 'b' } | { ok: false; error: string } {
+  if (!storage) {
+    return {
+      ok: false,
+      error: 'Browser localStorage is unavailable. Export your sheets manually before closing.',
+    };
+  }
+
+  let currentPtr: string | null = null;
+  try {
+    currentPtr = storage.getItem(VAULT_PTR_KEY);
+  } catch {
+    return {
+      ok: false,
+      error: 'Browser localStorage could not be read.',
+    };
+  }
+
+  const targetSlot: 'a' | 'b' = currentPtr === 'a' ? 'b' : 'a';
+  const res = writeSlotAndVerify(targetSlot, envelope, storage, true);
+  if (!res.ok) {
+    return res;
+  }
+  return { ok: true, slot: targetSlot };
 }
 
 export function loadTheme(): ThemeMode {

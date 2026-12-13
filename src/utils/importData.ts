@@ -2,8 +2,6 @@ import type * as XLSXTypes from 'xlsx';
 import { SheetSession } from '../types';
 import { buildRowHeaders, createDefaultColumn, makeId } from './seqAndSuffix';
 
-export const MAX_IMPORT_COLUMNS = 32;
-
 export interface ParsedSheetTable {
   sheetName: string;
   rows: string[][];
@@ -141,12 +139,9 @@ export function buildImportedSession(
   session: SheetSession;
   missingHeaderCount: number;
   importedRowCount: number;
-  truncatedColumnCount: number;
 } {
   const rawRows = table.rows;
-  const rawColCount = rawRows[0]?.length ?? 1;
-  const truncatedColumnCount = Math.max(0, rawColCount - MAX_IMPORT_COLUMNS);
-  const colCount = Math.max(1, Math.min(MAX_IMPORT_COLUMNS, rawColCount));
+  const colCount = Math.max(1, rawRows[0]?.length ?? 1);
 
   const headerValues = hasHeaderRow
     ? Array.from({ length: colCount }, (_, c) => rawRows[0]?.[c]?.trim() ?? '')
@@ -201,7 +196,8 @@ export function buildImportedSession(
     activeCol: startCol,
     updatedAt: Date.now(),
     setupCompleted: missingHeaderCount === 0,
+    revision: existingSession ? (existingSession.revision ?? 0) + 1 : 0,
   };
 
-  return { session, missingHeaderCount, importedRowCount, truncatedColumnCount };
+  return { session, missingHeaderCount, importedRowCount };
 }

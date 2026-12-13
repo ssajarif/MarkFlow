@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appendSessionRow,
   applyConfigToSession,
   columnHasEnteredData,
   combineSuffixValue,
@@ -9,6 +10,11 @@ import {
   extractSuffixPart,
   formatSuffixDisplay,
   generateSequentialValue,
+  isSheetExportCurrent,
+  recordExportedRevisions,
+  resetSessionEnteredData,
+  setSessionCursor,
+  updateSessionCellValue,
   validateCellValue,
 } from '../seqAndSuffix';
 
@@ -90,5 +96,50 @@ describe('seqAndSuffix utilities', () => {
     expect(updated.config.columns).toHaveLength(3);
     expect(updated.rows[0]).toEqual(['2106001', '15', '40']);
     expect(updated.setupCompleted).toBe(true);
+    expect(updated.revision).toBe(1);
+  });
+
+  it('tracks sheet revisions cleanly so edits invalidate exports while cursor navigation does not', () => {
+    const s0 = createInitialSession();
+    let exported: Record<string, number> = {};
+    expect(isSheetExportCurrent(s0, exported)).toBe(false);
+
+    // Record initial export
+    exported = recordExportedRevisions(exported, [s0]);
+    expect(isSheetExportCurrent(s0, exported)).toBe(true);
+
+    // Cursor navigation alone must NOT invalidate export status
+    const movedCursor = setSessionCursor(s0, 0, 2);
+    expect(movedCursor.revision).toBe(s0.revision);
+    expect(isSheetExportCurrent(movedCursor, exported)).toBe(true);
+
+    // Editing a cell increments revision and invalidates export status
+    const edited = updateSessionCellValue(movedCursor, 0, 2, '45');
+    expect(edited.revision).toBe(s0.revision + 1);
+    expect(isSheetExportCurrent(edited, exported)).toBe(false);
+
+    // Re-export restores current status
+    exported = recordExportedRevisions(exported, [edited]);
+    expect(isSheetExportCurrent(edited, exported)).toBe(true);
+
+    // Appending a row or changing setup config or resetting invalidates export status
+    const added = appendSessionRow(edited, true);
+    expect(added.revision).toBe(edited.revision + 1);
+    expect(isSheetExportCurrent(added, exported)).toBe(false);
+
+    const reExported = recordExportedRevisions(exported, [added]);
+    expect(isSheetExportCurrent(added, reExported)).toBe(true);
+
+    const reconfigured = applyConfigToSession(
+      added,
+      { ...added.config, name: 'Renamed Batch' },
+      false
+    );
+    expect(reconfigured.revision).toBe(added.revision + 1);
+    expect(isSheetExportCurrent(reconfigured, reExported)).toBe(false);
+
+    const reset = resetSessionEnteredData(reconfigured);
+    expect(reset.revision).toBe(reconfigured.revision + 1);
+    expect(isSheetExportCurrent(reset, recordExportedRevisions({}, [reconfigured]))).toBe(false);
   });
 });

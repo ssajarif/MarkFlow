@@ -239,15 +239,124 @@ export function applyConfigToSession(
   const nextRowHeaders = buildRowHeaders(nextConfig, targetRowCount);
   const firstEditableCol = getFirstEditableColumnIndex(nextConfig);
 
+  const prevSnapshot = JSON.stringify({
+    config: prevSession.config,
+    rows: prevSession.rows,
+    rowHeaders: prevSession.rowHeaders,
+    setupCompleted: prevSession.setupCompleted,
+  });
+  const nextSnapshot = JSON.stringify({
+    config: nextConfig,
+    rows: nextRows,
+    rowHeaders: nextRowHeaders,
+    setupCompleted: true,
+  });
+  const contentChanged = prevSnapshot !== nextSnapshot;
+  const prevRev = prevSession.revision ?? 0;
+
   return {
     config: nextConfig,
     rows: nextRows,
     rowHeaders: nextRowHeaders,
     activeRow: Math.min(prevSession.activeRow, targetRowCount - 1),
     activeCol: Math.min(firstEditableCol, nextConfig.columns.length - 1),
-    updatedAt: Date.now(),
+    updatedAt: contentChanged ? Date.now() : prevSession.updatedAt,
     setupCompleted: true,
+    revision: contentChanged ? prevRev + 1 : prevRev,
   };
+}
+
+export function updateSessionCellValue(
+  prev: SheetSession,
+  row: number,
+  col: number,
+  value: string
+): SheetSession {
+  if (row < 0 || row >= prev.rows.length || col < 0 || col >= prev.config.columns.length) {
+    return prev;
+  }
+  if (prev.rows[row]?.[col] === value) {
+    return prev;
+  }
+  const nextRows = prev.rows.map((r, rIdx) => {
+    if (rIdx !== row) return r;
+    const copy = [...r];
+    copy[col] = value;
+    return copy;
+  });
+  return {
+    ...prev,
+    rows: nextRows,
+    updatedAt: Date.now(),
+    revision: (prev.revision ?? 0) + 1,
+  };
+}
+
+export function setSessionCursor(prev: SheetSession, row: number, col: number): SheetSession {
+  const clampedRow = Math.max(0, Math.min(prev.rows.length - 1, row));
+  const clampedCol = Math.max(0, Math.min(prev.config.columns.length - 1, col));
+  if (prev.activeRow === clampedRow && prev.activeCol === clampedCol) {
+    return prev;
+  }
+  return {
+    ...prev,
+    activeRow: clampedRow,
+    activeCol: clampedCol,
+  };
+}
+
+export function appendSessionRow(prev: SheetSession, focusNewRow = true): SheetSession {
+  const nextIndex = prev.rows.length;
+  const newRow = createPopulatedRow(prev.config.columns, nextIndex);
+  const newHeader = generateRowHeader(prev.config, nextIndex);
+  const firstEditable = getFirstEditableColumnIndex(prev.config);
+  return {
+    ...prev,
+    rows: [...prev.rows, newRow],
+    rowHeaders: [...prev.rowHeaders, newHeader],
+    activeRow: focusNewRow ? nextIndex : prev.activeRow,
+    activeCol: focusNewRow ? firstEditable : prev.activeCol,
+    updatedAt: Date.now(),
+    revision: (prev.revision ?? 0) + 1,
+  };
+}
+
+export function resetSessionEnteredData(prev: SheetSession): SheetSession {
+  const count = Math.max(1, prev.config.initialRowCount);
+  const freshRows = Array.from({ length: count }, (_, r) =>
+    createPopulatedRow(prev.config.columns, r)
+  );
+  return {
+    ...prev,
+    rows: freshRows,
+    rowHeaders: buildRowHeaders(prev.config, count),
+    activeRow: 0,
+    activeCol: getFirstEditableColumnIndex(prev.config),
+    updatedAt: Date.now(),
+    revision: (prev.revision ?? 0) + 1,
+  };
+}
+
+export function isSheetExportCurrent(
+  session: SheetSession,
+  exportedRevisions: Record<string, number>
+): boolean {
+  const id = session.config.id;
+  if (!Object.prototype.hasOwnProperty.call(exportedRevisions, id)) {
+    return false;
+  }
+  return exportedRevisions[id] === (session.revision ?? 0);
+}
+
+export function recordExportedRevisions(
+  prev: Record<string, number>,
+  sheets: SheetSession[]
+): Record<string, number> {
+  const next = { ...prev };
+  for (const s of sheets) {
+    next[s.config.id] = s.revision ?? 0;
+  }
+  return next;
 }
 
 export function getFirstEditableColumnIndex(config: SheetConfig): number {
@@ -303,5 +412,6 @@ export function createInitialSession(): SheetSession {
     activeCol: getFirstEditableColumnIndex(config),
     updatedAt: Date.now(),
     setupCompleted: false,
+    revision: 0,
   };
 }

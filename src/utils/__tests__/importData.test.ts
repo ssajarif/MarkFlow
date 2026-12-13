@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildImportedSession,
   detectHasHeaderRow,
-  MAX_IMPORT_COLUMNS,
   trimEmptyEdges,
 } from '../importData';
 
@@ -36,9 +35,9 @@ describe('importData parsing & session building', () => {
     ).toBe(false);
   });
 
-  it('counts entries excluding header, flags missing headers as incomplete setup, and reports >32 column truncation', () => {
-    const wideHeaders = Array.from({ length: 35 }, (_, i) => `C${i + 1}`);
-    const wideRow = Array.from({ length: 35 }, (_, i) => String(i));
+  it('imports wide sheets (>32 columns) without truncation and flags missing headers', () => {
+    const wideHeaders = Array.from({ length: 45 }, (_, i) => `C${i + 1}`);
+    const wideRow = Array.from({ length: 45 }, (_, i) => String(i));
     const wideRes = buildImportedSession(
       'wide_sheet.xlsx',
       { sheetName: 'Sheet1', rows: [wideHeaders, wideRow], suggestedHasHeader: true },
@@ -46,8 +45,10 @@ describe('importData parsing & session building', () => {
       true
     );
 
-    expect(wideRes.session.config.columns).toHaveLength(MAX_IMPORT_COLUMNS);
-    expect(wideRes.truncatedColumnCount).toBe(3);
+    expect(wideRes.session.config.columns).toHaveLength(45);
+    expect(wideRes.session.rows[0]).toHaveLength(45);
+    expect(wideRes.session.config.columns[44].header).toBe('C45');
+    expect(wideRes.session.rows[0][44]).toBe('44');
     expect(wideRes.importedRowCount).toBe(1);
     expect(wideRes.session.setupCompleted).toBe(true);
 
