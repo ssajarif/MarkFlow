@@ -1,6 +1,8 @@
-import * as XLSX from 'xlsx';
+import type * as XLSXTypes from 'xlsx';
 import { SheetSession } from '../types';
 import { buildRowHeaders, createDefaultColumn, makeId } from './seqAndSuffix';
+
+export const MAX_IMPORT_COLUMNS = 32;
 
 export interface ParsedSheetTable {
   sheetName: string;
@@ -92,8 +94,9 @@ export function detectHasHeaderRow(rows: string[][]): boolean {
 }
 
 export async function parseImportFile(file: File): Promise<ParsedImportWorkbook> {
+  const XLSX = await import('xlsx');
   const lower = file.name.toLowerCase();
-  let workbook: XLSX.WorkBook;
+  let workbook: XLSXTypes.WorkBook;
 
   if (lower.endsWith('.csv') || lower.endsWith('.tsv') || lower.endsWith('.txt')) {
     const text = await file.text();
@@ -134,9 +137,16 @@ export function buildImportedSession(
   hasHeaderRow: boolean,
   includeDataRows: boolean,
   existingSession?: SheetSession
-): { session: SheetSession; missingHeaderCount: number; importedRowCount: number } {
+): {
+  session: SheetSession;
+  missingHeaderCount: number;
+  importedRowCount: number;
+  truncatedColumnCount: number;
+} {
   const rawRows = table.rows;
-  const colCount = Math.max(1, Math.min(32, rawRows[0]?.length ?? 1));
+  const rawColCount = rawRows[0]?.length ?? 1;
+  const truncatedColumnCount = Math.max(0, rawColCount - MAX_IMPORT_COLUMNS);
+  const colCount = Math.max(1, Math.min(MAX_IMPORT_COLUMNS, rawColCount));
 
   const headerValues = hasHeaderRow
     ? Array.from({ length: colCount }, (_, c) => rawRows[0]?.[c]?.trim() ?? '')
@@ -190,8 +200,8 @@ export function buildImportedSession(
     activeRow: 0,
     activeCol: startCol,
     updatedAt: Date.now(),
-    setupCompleted: true,
+    setupCompleted: missingHeaderCount === 0,
   };
 
-  return { session, missingHeaderCount, importedRowCount };
+  return { session, missingHeaderCount, importedRowCount, truncatedColumnCount };
 }

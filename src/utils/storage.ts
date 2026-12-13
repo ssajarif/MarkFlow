@@ -1,10 +1,32 @@
-import { EchoSettings, SheetSession, ThemeMode } from '../types';
-import { createInitialSession } from './seqAndSuffix';
+import {
+  ColumnConfig,
+  ColumnMode,
+  DecryptedWorkspacePayload,
+  EchoSettings,
+  EncryptedWorkspaceEnvelope,
+  SheetConfig,
+  SheetSession,
+  ThemeMode,
+  VaultInspectionResult,
+  WorkspaceSecuritySettings,
+} from '../types';
+import { validateEnvelope, VaultCorruptedError } from './crypto';
+import {
+  buildRowHeaders,
+  createDefaultColumn,
+  createInitialSession,
+  makeId,
+} from './seqAndSuffix';
 
-const SESSIONS_KEY = 'scriptentry_sessions_v1';
-const ACTIVE_ID_KEY = 'scriptentry_active_id_v1';
+export const VAULT_SLOT_A_KEY = 'marks_entry_vault_a_v1';
+export const VAULT_SLOT_B_KEY = 'marks_entry_vault_b_v1';
+export const VAULT_PTR_KEY = 'marks_entry_vault_ptr_v1';
+
+export const LEGACY_SESSIONS_KEY = 'scriptentry_sessions_v1';
+export const LEGACY_ACTIVE_ID_KEY = 'scriptentry_active_id_v1';
+export const LEGACY_ECHO_KEY = 'scriptentry_echo_v1';
+
 const THEME_KEY = 'scriptentry_theme';
-const ECHO_KEY = 'scriptentry_echo_v1';
 
 export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   displayMs: 1200,
@@ -12,74 +34,454 @@ export const DEFAULT_ECHO_SETTINGS: EchoSettings = {
   includeSequential: false,
 };
 
-export function loadAllSessions(): SheetSession[] {
+export const DEFAULT_SECURITY_SETTINGS: WorkspaceSecuritySettings = {
+  inactivityTimeoutMs: 5 * 60 * 1000, // 5 minutes
+};
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+function getBrowserStorage(): StorageLike | null {
   try {
-    const raw = localStorage.getItem(SESSIONS_KEY);
-    if (!raw) {
-      const initial = createInitialSession();
-      saveAllSessions([initial]);
-      return [initial];
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
     }
-    const parsed = JSON.parse(raw) as SheetSession[];
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      const initial = createInitialSession();
-      saveAllSessions([initial]);
-      return [initial];
-    }
-    if (
-      parsed.length === 1 &&
-      !parsed[0].setupCompleted &&
-      parsed[0].config.rowHeaderPrefix === 'Script'
-    ) {
-      const hasAnyData = parsed[0].rows.some((row) =>
-        row.some((val, cIdx) => parsed[0].config.columns[cIdx]?.mode !== 'sequential' && val.trim() !== '')
-      );
-      if (!hasAnyData) {
-        const initial = createInitialSession();
-        saveAllSessions([initial]);
-        return [initial];
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function sanitizeEchoSettings(raw: unknown): EchoSettings {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_ECHO_SETTINGS };
+  }
+  const parsed = raw as Partial<EchoSettings>;
+  return {
+    displayMs:
+      typeof parsed.displayMs === 'number' &&
+      Number.isFinite(parsed.displayMs) &&
+      parsed.displayMs >= 200 &&
+      parsed.displayMs <= 10000
+        ? parsed.displayMs
+        : DEFAULT_ECHO_SETTINGS.displayMs,
+    pauseMs:
+      typeof parsed.pauseMs === 'number' &&
+      Number.isFinite(parsed.pauseMs) &&
+      parsed.pauseMs >= 0 &&
+      parsed.pauseMs <= 10000
+        ? parsed.pauseMs
+        : DEFAULT_ECHO_SETTINGS.pauseMs,
+    includeSequential:
+      typeof parsed.includeSequential === 'boolean'
+        ? parsed.includeSequential
+        : DEFAULT_ECHO_SETTINGS.includeSequential,
+  };
+}
+
+export function sanitizeSecuritySettings(raw: unknown): WorkspaceSecuritySettings {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_SECURITY_SETTINGS };
+  }
+  const parsed = raw as Partial<WorkspaceSecuritySettings>;
+  const val = parsed.inactivityTimeoutMs;
+  if (val === 0) {
+    return { inactivityTimeoutMs: 0 };
+  }
+  if (typeof val === 'number' && Number.isFinite(val) && val >= 60_000 && val <= 24 * 60 * 60 * 1000) {
+    return { inactivityTimeoutMs: Math.round(val) };
+  }
+  return { ...DEFAULT_SECURITY_SETTINGS };
+}
+
+function sanitizeColumn(raw: unknown, idx: number): ColumnConfig {
+  const fallback = createDefaultColumn(idx);
+  if (!raw || typeof raw !== 'object') return fallback;
+  const obj = raw as Partial<ColumnConfig>;
+  const mode: ColumnMode =
+    obj.mode === 'sequential' || obj.mode === 'suffix' || obj.mode === 'standard'
+      ? obj.mode
+      : 'standard';
+
+  const rawValidation = obj.validation;
+  const validation = rawValidation
+    ? {
+        enabled: Boolean(rawValidation.enabled),
+        min: typeof rawValidation.min === 'string' ? rawValidation.min : '',
+        max: typeof rawValidation.max === 'string' ? rawValidation.max : '',
+        integerOnly: Boolean(rawValidation.integerOnly),
+        blockInvalidAdvance:
+          typeof rawValidation.blockInvalidAdvance === 'boolean'
+            ? rawValidation.blockInvalidAdvance
+            : true,
+        allowedKeywords: Array.isArray(rawValidation.allowedKeywords)
+          ? rawValidation.allowedKeywords.map((k) => String(k ?? '').trim()).filter(Boolean)
+          : [],
       }
+    : fallback.validation;
+
+  return {
+    id: typeof obj.id === 'string' && obj.id ? obj.id : fallback.id,
+    header: typeof obj.header === 'string' ? obj.header : fallback.header,
+    mode,
+    seqPrefix: typeof obj.seqPrefix === 'string' ? obj.seqPrefix : fallback.seqPrefix,
+    seqStart:
+      typeof obj.seqStart === 'number' && Number.isFinite(obj.seqStart)
+        ? obj.seqStart
+        : fallback.seqStart,
+    seqStep:
+      typeof obj.seqStep === 'number' && Number.isFinite(obj.seqStep)
+        ? obj.seqStep
+        : fallback.seqStep,
+    seqPadLength:
+      typeof obj.seqPadLength === 'number' && Number.isFinite(obj.seqPadLength)
+        ? Math.max(0, Math.min(12, Math.trunc(obj.seqPadLength)))
+        : fallback.seqPadLength,
+    suffixPrefix: typeof obj.suffixPrefix === 'string' ? obj.suffixPrefix : fallback.suffixPrefix,
+    suffixDigits:
+      typeof obj.suffixDigits === 'number' && Number.isFinite(obj.suffixDigits)
+        ? Math.max(1, Math.min(10, Math.trunc(obj.suffixDigits)))
+        : fallback.suffixDigits,
+    suffixZeroPad:
+      typeof obj.suffixZeroPad === 'boolean' ? obj.suffixZeroPad : fallback.suffixZeroPad,
+    autoAdvanceOnDigits:
+      typeof obj.autoAdvanceOnDigits === 'boolean'
+        ? obj.autoAdvanceOnDigits
+        : fallback.autoAdvanceOnDigits,
+    validation,
+  };
+}
+
+export function sanitizeSession(raw: unknown): SheetSession {
+  const fallback = createInitialSession();
+  if (!raw || typeof raw !== 'object') {
+    return fallback;
+  }
+
+  const obj = raw as Partial<SheetSession>;
+  const rawCfg = (obj.config ?? {}) as Partial<SheetConfig>;
+  const rawCols = Array.isArray(rawCfg.columns) ? rawCfg.columns.slice(0, 32) : [];
+  const columns =
+    rawCols.length > 0 ? rawCols.map((c, idx) => sanitizeColumn(c, idx)) : fallback.config.columns;
+
+  const colCount = columns.length;
+  const rawRows = Array.isArray(obj.rows) ? obj.rows : [];
+  const normalizedRows: string[][] =
+    rawRows.length > 0
+      ? rawRows.map((row) =>
+          Array.isArray(row)
+            ? Array.from({ length: colCount }, (_, c) => String(row[c] ?? ''))
+            : Array.from({ length: colCount }, () => '')
+        )
+      : [Array.from({ length: colCount }, () => '')];
+
+  const rowCount = normalizedRows.length;
+  const config: SheetConfig = {
+    id: typeof rawCfg.id === 'string' && rawCfg.id ? rawCfg.id : makeId(),
+    name: typeof rawCfg.name === 'string' && rawCfg.name.trim() ? rawCfg.name : 'Exam Script Batch',
+    columns,
+    initialRowCount:
+      typeof rawCfg.initialRowCount === 'number' && Number.isFinite(rawCfg.initialRowCount)
+        ? Math.max(1, Math.trunc(rawCfg.initialRowCount))
+        : rowCount,
+    rowHeaderMode: rawCfg.rowHeaderMode === 'custom' ? 'custom' : 'auto',
+    rowHeaderPrefix:
+      typeof rawCfg.rowHeaderPrefix === 'string' ? rawCfg.rowHeaderPrefix : 'SL No.',
+    customRowHeaders: Array.isArray(rawCfg.customRowHeaders)
+      ? rawCfg.customRowHeaders.map((h) => String(h ?? ''))
+      : [],
+    includeRowHeaderInExport: Boolean(rawCfg.includeRowHeaderInExport),
+    skipSequentialInEntry:
+      typeof rawCfg.skipSequentialInEntry === 'boolean' ? rawCfg.skipSequentialInEntry : true,
+  };
+
+  const generatedHeaders = buildRowHeaders(config, rowCount);
+  const rawRowHeaders = Array.isArray(obj.rowHeaders) ? obj.rowHeaders : [];
+  const rowHeaders = Array.from({ length: rowCount }, (_, r) => {
+    const h = rawRowHeaders[r];
+    return typeof h === 'string' && h.trim() !== '' ? h : generatedHeaders[r];
+  });
+
+  const activeRow =
+    typeof obj.activeRow === 'number' && Number.isFinite(obj.activeRow)
+      ? Math.max(0, Math.min(rowCount - 1, Math.trunc(obj.activeRow)))
+      : 0;
+  const activeCol =
+    typeof obj.activeCol === 'number' && Number.isFinite(obj.activeCol)
+      ? Math.max(0, Math.min(colCount - 1, Math.trunc(obj.activeCol)))
+      : 0;
+
+  return {
+    config,
+    rows: normalizedRows,
+    rowHeaders,
+    activeRow,
+    activeCol,
+    updatedAt:
+      typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt)
+        ? obj.updatedAt
+        : Date.now(),
+    setupCompleted: Boolean(obj.setupCompleted),
+  };
+}
+
+export function sanitizeWorkspacePayload(raw: unknown): DecryptedWorkspacePayload {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new VaultCorruptedError('Decrypted workspace payload is not an object.');
+  }
+  const obj = raw as Partial<DecryptedWorkspacePayload>;
+  if (!Array.isArray(obj.sessions) || obj.sessions.length === 0) {
+    throw new VaultCorruptedError('Decrypted workspace contains no valid sheets.');
+  }
+
+  const sessions = obj.sessions.map((s) => sanitizeSession(s));
+  const activeId =
+    typeof obj.activeId === 'string' && sessions.some((s) => s.config.id === obj.activeId)
+      ? obj.activeId
+      : sessions[0].config.id;
+
+  return {
+    v: 1,
+    sessions,
+    activeId,
+    echoSettings: sanitizeEchoSettings(obj.echoSettings),
+    securitySettings: sanitizeSecuritySettings(obj.securitySettings),
+  };
+}
+
+export function parseDecryptedWorkspacePayload(plaintextJson: string): DecryptedWorkspacePayload {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(plaintextJson);
+  } catch {
+    throw new VaultCorruptedError('Decrypted workspace JSON could not be parsed.');
+  }
+  return sanitizeWorkspacePayload(parsed);
+}
+
+function tryReadSlot(
+  storage: StorageLike,
+  key: string
+): EncryptedWorkspaceEnvelope | null {
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const validated = validateEnvelope(parsed);
+    return validated.valid ? validated.envelope : null;
+  } catch {
+    return null;
+  }
+}
+
+function isUntouchedDefaultLegacy(rawSessions: unknown): boolean {
+  if (!Array.isArray(rawSessions) || rawSessions.length !== 1) return false;
+  const first = rawSessions[0] as Partial<SheetSession> | undefined;
+  if (!first || first.setupCompleted) return false;
+  const cols = first.config?.columns ?? [];
+  const rows = first.rows ?? [];
+  const hasAnyEntered = rows.some(
+    (row) =>
+      Array.isArray(row) &&
+      row.some((val, cIdx) => {
+        if (cols[cIdx]?.mode === 'sequential') return false;
+        return String(val ?? '').trim() !== '';
+      })
+  );
+  return !hasAnyEntered;
+}
+
+export function clearLegacyPlaintextStorage(
+  storage: StorageLike | null = getBrowserStorage()
+): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(LEGACY_SESSIONS_KEY);
+    storage.removeItem(LEGACY_ACTIVE_ID_KEY);
+    storage.removeItem(LEGACY_ECHO_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function clearWorkspaceStorage(
+  storage: StorageLike | null = getBrowserStorage()
+): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(VAULT_SLOT_A_KEY);
+    storage.removeItem(VAULT_SLOT_B_KEY);
+    storage.removeItem(VAULT_PTR_KEY);
+  } catch {
+    // ignore
+  }
+  clearLegacyPlaintextStorage(storage);
+}
+
+export function inspectStoredWorkspace(
+  storage: StorageLike | null = getBrowserStorage()
+): VaultInspectionResult {
+  if (!storage) {
+    return { status: 'none', envelope: null };
+  }
+
+  let hasAnyVaultEntry = false;
+  let ptr: string | null = null;
+  try {
+    const rawA = storage.getItem(VAULT_SLOT_A_KEY);
+    const rawB = storage.getItem(VAULT_SLOT_B_KEY);
+    ptr = storage.getItem(VAULT_PTR_KEY);
+    hasAnyVaultEntry = Boolean(rawA || rawB || ptr);
+  } catch {
+    return {
+      status: 'corrupted',
+      envelope: null,
+      corruptedReason: 'Browser storage could not be accessed safely.',
+    };
+  }
+
+  if (hasAnyVaultEntry) {
+    const primarySlot: 'a' | 'b' = ptr === 'b' ? 'b' : 'a';
+    const backupSlot: 'a' | 'b' = primarySlot === 'a' ? 'b' : 'a';
+    const primaryKey = primarySlot === 'a' ? VAULT_SLOT_A_KEY : VAULT_SLOT_B_KEY;
+    const backupKey = backupSlot === 'a' ? VAULT_SLOT_A_KEY : VAULT_SLOT_B_KEY;
+
+    const primaryEnv = tryReadSlot(storage, primaryKey);
+    if (primaryEnv) {
+      return { status: 'locked', envelope: primaryEnv };
     }
-    return parsed;
-  } catch {
-    return [createInitialSession()];
-  }
-}
 
-export function saveAllSessions(sessions: SheetSession[]): void {
-  try {
-    localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
-  } catch {
-    // Ignore storage quota errors gracefully
-  }
-}
+    const backupEnv = tryReadSlot(storage, backupKey);
+    if (backupEnv) {
+      try {
+        storage.setItem(VAULT_PTR_KEY, backupSlot);
+      } catch {
+        // Pointer repair is best-effort; recovery still works from backupEnv
+      }
+      return { status: 'locked', envelope: backupEnv };
+    }
 
-export function loadActiveSessionId(sessions: SheetSession[]): string {
+    return {
+      status: 'corrupted',
+      envelope: null,
+      corruptedReason:
+        'An encrypted workspace was found, but its envelope is corrupted or unreadable.',
+    };
+  }
+
+  // Check for pre-encryption legacy localStorage data
   try {
-    const saved = localStorage.getItem(ACTIVE_ID_KEY);
-    if (saved && sessions.some((s) => s.config.id === saved)) {
-      return saved;
+    const legacyRaw = storage.getItem(LEGACY_SESSIONS_KEY);
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        if (isUntouchedDefaultLegacy(parsed)) {
+          clearLegacyPlaintextStorage(storage);
+          return { status: 'none', envelope: null };
+        }
+        return { status: 'legacy_migration', envelope: null };
+      }
+      clearLegacyPlaintextStorage(storage);
     }
   } catch {
-    // ignore
+    return {
+      status: 'corrupted',
+      envelope: null,
+      corruptedReason: 'Legacy saved workspace data is corrupted and cannot be parsed.',
+    };
   }
-  return sessions[0].config.id;
+
+  return { status: 'none', envelope: null };
 }
 
-export function saveActiveSessionId(id: string): void {
-  try {
-    localStorage.setItem(ACTIVE_ID_KEY, id);
-  } catch {
-    // ignore
+export function readAndValidateLegacyWorkspace(
+  storage: StorageLike | null = getBrowserStorage()
+): DecryptedWorkspacePayload {
+  if (!storage) {
+    throw new VaultCorruptedError('Browser storage is unavailable.');
   }
+  const rawSessionsStr = storage.getItem(LEGACY_SESSIONS_KEY);
+  if (!rawSessionsStr) {
+    throw new VaultCorruptedError('Legacy workspace data is no longer present.');
+  }
+
+  let parsedSessions: unknown;
+  try {
+    parsedSessions = JSON.parse(rawSessionsStr);
+  } catch {
+    throw new VaultCorruptedError('Legacy workspace JSON is invalid.');
+  }
+
+  if (!Array.isArray(parsedSessions) || parsedSessions.length === 0) {
+    throw new VaultCorruptedError('Legacy workspace contains no sheets.');
+  }
+
+  const sessions = parsedSessions.map((s) => sanitizeSession(s));
+  const savedActiveId = storage.getItem(LEGACY_ACTIVE_ID_KEY);
+  const activeId =
+    savedActiveId && sessions.some((s) => s.config.id === savedActiveId)
+      ? savedActiveId
+      : sessions[0].config.id;
+
+  let echoSettings = { ...DEFAULT_ECHO_SETTINGS };
+  try {
+    const rawEcho = storage.getItem(LEGACY_ECHO_KEY);
+    if (rawEcho) {
+      echoSettings = sanitizeEchoSettings(JSON.parse(rawEcho));
+    }
+  } catch {
+    echoSettings = { ...DEFAULT_ECHO_SETTINGS };
+  }
+
+  return {
+    v: 1,
+    sessions,
+    activeId,
+    echoSettings,
+    securitySettings: { ...DEFAULT_SECURITY_SETTINGS },
+  };
 }
 
-export function clearStoredSessions(): void {
+export function writeEncryptedVault(
+  envelope: EncryptedWorkspaceEnvelope,
+  storage: StorageLike | null = getBrowserStorage()
+): { ok: true; slot: 'a' | 'b' } | { ok: false; error: string } {
+  const validated = validateEnvelope(envelope);
+  if (!validated.valid) {
+    return { ok: false, error: `Refused to save invalid encrypted envelope: ${validated.reason}` };
+  }
+  if (!storage) {
+    return {
+      ok: false,
+      error: 'Browser localStorage is unavailable. Export your sheets manually before closing.',
+    };
+  }
+
   try {
-    localStorage.removeItem(SESSIONS_KEY);
-    localStorage.removeItem(ACTIVE_ID_KEY);
+    const currentPtr = storage.getItem(VAULT_PTR_KEY);
+    const targetSlot: 'a' | 'b' = currentPtr === 'a' ? 'b' : 'a';
+    const targetKey = targetSlot === 'a' ? VAULT_SLOT_A_KEY : VAULT_SLOT_B_KEY;
+    const serialized = JSON.stringify(validated.envelope);
+
+    storage.setItem(targetKey, serialized);
+    if (storage.getItem(targetKey) !== serialized) {
+      return {
+        ok: false,
+        error: 'Storage verification failed after writing. Previous recovery snapshot kept intact.',
+      };
+    }
+
+    storage.setItem(VAULT_PTR_KEY, targetSlot);
+    return { ok: true, slot: targetSlot };
   } catch {
-    // ignore
+    return {
+      ok: false,
+      error:
+        'Could not save encrypted workspace (storage full or blocked). Previous valid recovery snapshot was preserved — export a CSV backup.',
+    };
   }
 }
 
@@ -104,38 +506,6 @@ export function saveTheme(theme: ThemeMode): void {
     } else {
       document.documentElement.classList.remove('dark');
     }
-  } catch {
-    // ignore
-  }
-}
-
-export function loadEchoSettings(): EchoSettings {
-  try {
-    const raw = localStorage.getItem(ECHO_KEY);
-    if (!raw) return DEFAULT_ECHO_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<EchoSettings>;
-    return {
-      displayMs:
-        typeof parsed.displayMs === 'number' && Number.isFinite(parsed.displayMs)
-          ? parsed.displayMs
-          : DEFAULT_ECHO_SETTINGS.displayMs,
-      pauseMs:
-        typeof parsed.pauseMs === 'number' && Number.isFinite(parsed.pauseMs)
-          ? parsed.pauseMs
-          : DEFAULT_ECHO_SETTINGS.pauseMs,
-      includeSequential:
-        typeof parsed.includeSequential === 'boolean'
-          ? parsed.includeSequential
-          : DEFAULT_ECHO_SETTINGS.includeSequential,
-    };
-  } catch {
-    return DEFAULT_ECHO_SETTINGS;
-  }
-}
-
-export function saveEchoSettings(settings: EchoSettings): void {
-  try {
-    localStorage.setItem(ECHO_KEY, JSON.stringify(settings));
   } catch {
     // ignore
   }

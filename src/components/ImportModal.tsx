@@ -53,7 +53,9 @@ export function ImportModal({
   if (!open) return null;
 
   const totalRows = activeTable?.rows.length ?? 0;
-  const colCount = Math.min(32, activeTable?.rows[0]?.length ?? 0);
+  const rawColCount = activeTable?.rows[0]?.length ?? 0;
+  const colCount = Math.min(32, rawColCount);
+  const truncatedColCount = Math.max(0, rawColCount - 32);
   const dataRows = activeTable
     ? hasHeaderRow
       ? activeTable.rows.slice(1)
@@ -200,6 +202,15 @@ export function ImportModal({
                   </div>
                 )}
               </div>
+
+              {truncatedColCount > 0 && (
+                <div className="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/25 text-xs text-amber-800 dark:text-amber-300">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    This file has {rawColCount} columns. Only the first 32 columns can be imported ({truncatedColCount} extra {truncatedColCount === 1 ? 'column' : 'columns'} will be omitted).
+                  </span>
+                </div>
+              )}
 
               {missingHeaderCount > 0 && (
                 <div className="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/25 text-xs text-amber-800 dark:text-amber-300">

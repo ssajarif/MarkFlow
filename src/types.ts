@@ -49,6 +49,10 @@ export interface EchoSettings {
   includeSequential: boolean;
 }
 
+export interface WorkspaceSecuritySettings {
+  inactivityTimeoutMs: number; // 0 disables auto-lock; default is 5 minutes (300_000 ms)
+}
+
 export interface SheetSession {
   config: SheetConfig;
   rows: string[][];
@@ -57,4 +61,34 @@ export interface SheetSession {
   activeCol: number;
   updatedAt: number;
   setupCompleted: boolean;
+}
+
+export type VaultStatus = 'none' | 'locked' | 'unlocked' | 'corrupted' | 'legacy_migration';
+
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+export interface EncryptedWorkspaceEnvelope {
+  v: 1;
+  kdf: 'PBKDF2-SHA256';
+  iterations: number;
+  salt: string;
+  cipher: 'AES-256-GCM';
+  iv: string;
+  aad: string;
+  ct: string;
+  updatedAt: number;
+}
+
+export interface DecryptedWorkspacePayload {
+  v: 1;
+  sessions: SheetSession[];
+  activeId: string;
+  echoSettings: EchoSettings;
+  securitySettings: WorkspaceSecuritySettings;
+}
+
+export interface VaultInspectionResult {
+  status: Exclude<VaultStatus, 'unlocked'>;
+  envelope: EncryptedWorkspaceEnvelope | null;
+  corruptedReason?: string;
 }

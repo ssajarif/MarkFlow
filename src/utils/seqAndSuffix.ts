@@ -34,6 +34,17 @@ export interface ValidationResult {
   message: string | null;
 }
 
+export function isAllowedKeyword(col: ColumnConfig, rawInput: string): boolean {
+  const rule = col.validation;
+  if (!rule || !rule.enabled) return false;
+  const trimmed = rawInput.trim();
+  if (!trimmed) return false;
+  const keywords = (rule.allowedKeywords ?? [])
+    .map((kw) => kw.trim())
+    .filter((kw) => kw.length > 0);
+  return keywords.some((kw) => kw.toLowerCase() === trimmed.toLowerCase());
+}
+
 export function validateCellValue(col: ColumnConfig, rawInput: string): ValidationResult {
   const rule = col.validation;
   if (!rule || !rule.enabled) {
@@ -90,7 +101,9 @@ export function validateCellValue(col: ColumnConfig, rawInput: string): Validati
 }
 
 export function generateSequentialValue(col: ColumnConfig, rowIndex: number): string {
-  const numericVal = (Number.isFinite(col.seqStart) ? col.seqStart : 1) + rowIndex * (Number.isFinite(col.seqStep) ? col.seqStep : 1);
+  const numericVal =
+    (Number.isFinite(col.seqStart) ? col.seqStart : 1) +
+    rowIndex * (Number.isFinite(col.seqStep) ? col.seqStep : 1);
   const strNum = String(numericVal);
   const pad = col.seqPadLength > 0 ? strNum.padStart(col.seqPadLength, '0') : strNum;
   return `${col.seqPrefix ?? ''}${pad}`;
@@ -99,6 +112,10 @@ export function generateSequentialValue(col: ColumnConfig, rowIndex: number): st
 export function combineSuffixValue(col: ColumnConfig, rawSuffix: string): string {
   const trimmed = rawSuffix.trim();
   if (!trimmed) return '';
+  // Preserve allowed keywords (e.g. Absent, Cancelled, Expelled) without prefixing or truncating
+  if (isAllowedKeyword(col, trimmed)) {
+    return trimmed;
+  }
   const maxDigits = Math.max(1, col.suffixDigits || 1);
   const clipped = trimmed.slice(-maxDigits);
   const digitsPart =
@@ -110,6 +127,9 @@ export function combineSuffixValue(col: ColumnConfig, rawSuffix: string): string
 
 export function extractSuffixPart(col: ColumnConfig, fullValue: string): string {
   if (!fullValue) return '';
+  if (isAllowedKeyword(col, fullValue)) {
+    return fullValue.trim();
+  }
   const prefix = col.suffixPrefix ?? '';
   if (prefix && fullValue.startsWith(prefix)) {
     return fullValue.slice(prefix.length);
@@ -120,6 +140,9 @@ export function extractSuffixPart(col: ColumnConfig, fullValue: string): string 
 export function extractRawSuffixInput(col: ColumnConfig, fullValue: string): string {
   const part = extractSuffixPart(col, fullValue);
   if (!part) return '';
+  if (isAllowedKeyword(col, part)) {
+    return part;
+  }
   const maxDigits = Math.max(1, col.suffixDigits || 1);
   const stripped =
     col.suffixZeroPad && /^\d+$/.test(part) ? part.replace(/^0+(?=\d)/, '') : part;
@@ -128,6 +151,9 @@ export function extractRawSuffixInput(col: ColumnConfig, fullValue: string): str
 
 export function formatSuffixDisplay(col: ColumnConfig, rawSuffix: string): string {
   if (!rawSuffix) return '';
+  if (isAllowedKeyword(col, rawSuffix)) {
+    return rawSuffix.trim();
+  }
   const maxDigits = Math.max(1, col.suffixDigits || 1);
   const clipped = rawSuffix.slice(-maxDigits);
   if (col.suffixZeroPad && col.suffixDigits > 0 && /^\d+$/.test(clipped)) {
@@ -149,7 +175,11 @@ export function buildRowHeaders(config: SheetConfig, rowCount: number): string[]
   return Array.from({ length: rowCount }, (_, i) => generateRowHeader(config, i));
 }
 
-export function createPopulatedRow(columns: ColumnConfig[], rowIndex: number, existingRow?: string[]): string[] {
+export function createPopulatedRow(
+  columns: ColumnConfig[],
+  rowIndex: number,
+  existingRow?: string[]
+): string[] {
   return columns.map((col, colIdx) => {
     const existing = existingRow?.[colIdx];
     if (col.mode === 'sequential') {
@@ -160,6 +190,12 @@ export function createPopulatedRow(columns: ColumnConfig[], rowIndex: number, ex
     }
     return existing ?? '';
   });
+}
+
+export function columnHasEnteredData(session: SheetSession, colIndex: number): boolean {
+  const col = session.config.columns[colIndex];
+  if (!col || col.mode === 'sequential') return false;
+  return session.rows.some((row) => (row[colIndex] ?? '').trim() !== '');
 }
 
 export function applyConfigToSession(

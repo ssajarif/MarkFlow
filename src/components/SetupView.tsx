@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Minus, Plus, RotateCcw, Upload } from 'lucide-react';
+import { ArrowRight, Minus, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { ColumnConfig, ColumnMode, ColumnValidation, SheetConfig, SheetSession } from '../types';
 import {
+  columnHasEnteredData,
   combineSuffixValue,
   createDefaultColumn,
   generateSequentialValue,
@@ -34,6 +35,10 @@ export function SetupView({
   );
   const [forceRefill, setForceRefill] = useState<boolean>(!session.setupCompleted);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [pendingDropCols, setPendingDropCols] = useState<{
+    indices: number[];
+    labels: string[];
+  } | null>(null);
   const [keywordDrafts, setKeywordDrafts] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
     session.config.columns.forEach((col) => {
@@ -51,21 +56,61 @@ export function SetupView({
       .filter((s) => s.length > 0);
   }
 
-  const hasEnteredScores = session.rows.some((row, rIdx) =>
+  const hasEnteredScores = session.rows.some((row) =>
     row.some((val, cIdx) => {
       if (session.config.columns[cIdx]?.mode === 'sequential') return false;
       return val.trim() !== '';
     })
   );
 
+  function executeRemoveIndices(indicesToRemove: number[]) {
+    const dropSet = new Set(indicesToRemove);
+    setConfig((prev) => {
+      const remaining = prev.columns.filter((_, i) => !dropSet.has(i));
+      const nextCols = remaining.length > 0 ? remaining : [prev.columns[0]];
+      setColCountText(String(nextCols.length));
+      return { ...prev, columns: nextCols };
+    });
+    setPendingDropCols(null);
+  }
+
+  function requestDropColumns(indices: number[]) {
+    const dataCols = indices.filter((idx) => {
+      const col = config.columns[idx];
+      if (!col) return false;
+      const origIdx = session.config.columns.findIndex((c) => c.id === col.id);
+      return origIdx >= 0 && columnHasEnteredData(session, origIdx);
+    });
+
+    if (dataCols.length > 0) {
+      setPendingDropCols({
+        indices,
+        labels: dataCols.map((idx) => config.columns[idx]?.header.trim() || `Column ${idx + 1}`),
+      });
+      setColCountText(String(config.columns.length));
+      return;
+    }
+
+    executeRemoveIndices(indices);
+  }
+
   function setColumnCount(nextCount: number) {
     const clamped = Math.max(1, Math.min(32, nextCount));
+    if (clamped === config.columns.length) {
+      setColCountText(String(clamped));
+      return;
+    }
+    if (clamped < config.columns.length) {
+      const dropIndices = Array.from(
+        { length: config.columns.length - clamped },
+        (_, i) => clamped + i
+      );
+      requestDropColumns(dropIndices);
+      return;
+    }
+    setPendingDropCols(null);
     setColCountText(String(clamped));
     setConfig((prev) => {
-      if (clamped === prev.columns.length) return prev;
-      if (clamped < prev.columns.length) {
-        return { ...prev, columns: prev.columns.slice(0, clamped) };
-      }
       const added = Array.from({ length: clamped - prev.columns.length }, (_, i) =>
         createDefaultColumn(prev.columns.length + i)
       );
@@ -326,6 +371,31 @@ export function SetupView({
             </span>
           </div>
 
+          {pendingDropCols && (
+            <div className="mb-3 p-3.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="text-red-800 dark:text-red-200">
+                <strong>Confirm column removal:</strong>{' '}
+                {pendingDropCols.labels.join(', ')} {pendingDropCols.labels.length === 1 ? 'contains' : 'contain'} entered data that will be removed.
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => executeRemoveIndices(pendingDropCols.indices)}
+                  className="px-3 py-1.5 font-semibold rounded-lg bg-red-600 hover:bg-red-700 text-white"
+                >
+                  Remove {pendingDropCols.indices.length === 1 ? 'Column' : 'Columns'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingDropCols(null)}
+                  className="px-3 py-1.5 font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
             {config.columns.map((col, idx) => (
               <div key={col.id} className="p-4 sm:p-5 space-y-4">
@@ -354,7 +424,7 @@ export function SetupView({
                     />
                   </div>
 
-                  <div className="sm:col-span-7">
+                  <div className="sm:col-span-6">
                     <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
                       Input Mode
                     </span>
@@ -380,6 +450,19 @@ export function SetupView({
                         </button>
                       ))}
                     </div>
+                  </div>
+
+                  <div className="sm:col-span-1 flex justify-end">
+                    <button
+                      type="button"
+                      disabled={config.columns.length <= 1}
+                      onClick={() => requestDropColumns([idx])}
+                      title={`Delete ${col.header.trim() || `Column ${idx + 1}`}`}
+                      aria-label={`Delete ${col.header.trim() || `Column ${idx + 1}`}`}
+                      className="p-2 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 

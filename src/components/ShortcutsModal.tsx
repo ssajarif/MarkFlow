@@ -32,6 +32,7 @@ const SHORTCUT_GROUPS = [
       { keys: 'Ctrl + D', desc: 'Download CSV immediately' },
       { keys: 'Ctrl + E', desc: 'Switch between Fast Entry and Echo Check' },
       { keys: 'Ctrl + Shift + G', desc: 'Open Full Sheet grid view' },
+      { keys: 'Ctrl + Shift + L', desc: 'Lock workspace immediately (require password)' },
       { keys: 'Ctrl + L', desc: 'Toggle Light / Dark theme' },
       { keys: 'Ctrl + / or ?', desc: 'Open this keyboard shortcut guide' },
     ],

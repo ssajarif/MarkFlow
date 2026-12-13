@@ -47,7 +47,11 @@ export function EchoCheckMonitor({
     let last = -1;
     for (let r = rows.length - 1; r >= 0; r--) {
       const hasEntered = rows[r].some((val, cIdx) => {
-        if (!settings.includeSequential && config.columns[cIdx]?.mode === 'sequential') {
+        if (
+          !settings.includeSequential &&
+          config.skipSequentialInEntry &&
+          config.columns[cIdx]?.mode === 'sequential'
+        ) {
           return false;
         }
         return val.trim() !== '';
@@ -58,7 +62,7 @@ export function EchoCheckMonitor({
       }
     }
     return last >= 0 ? last + 1 : 0;
-  }, [rows, config.columns, settings.includeSequential]);
+  }, [rows, config.columns, config.skipSequentialInEntry, settings.includeSequential]);
 
   // Build flat sequence in the exact order cells were entered (row-by-row, editable col-by-col)
   const items: EchoItem[] = useMemo(() => {
@@ -83,6 +87,10 @@ export function EchoCheckMonitor({
     }
     return list;
   }, [populatedRowCount, rows, rowHeaders, config.columns, config.skipSequentialInEntry, settings.includeSequential]);
+
+  useEffect(() => {
+    setCurrentIdx((i) => Math.min(i, Math.max(0, items.length - 1)));
+  }, [items.length]);
 
   const safeIdx = Math.min(currentIdx, Math.max(0, items.length - 1));
   const currentItem = items[safeIdx];

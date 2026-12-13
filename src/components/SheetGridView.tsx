@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, FolderPlus, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { SheetSession } from '../types';
-import { exportSessionToCSV, exportSessionToExcel } from '../utils/exportData';
 import { validateCellValue } from '../utils/seqAndSuffix';
 
 interface SheetGridViewProps {
@@ -14,6 +13,8 @@ interface SheetGridViewProps {
   onJumpToEntry: (row: number, col: number) => void;
   onAddRow: (focusNewRow?: boolean) => void;
   onTriggerImport?: () => void;
+  onExportCSV: (session: SheetSession) => void;
+  onExportExcel: (session: SheetSession, format: 'xlsx' | 'xls') => Promise<void> | void;
 }
 
 export function SheetGridView({
@@ -26,6 +27,8 @@ export function SheetGridView({
   onJumpToEntry,
   onAddRow,
   onTriggerImport,
+  onExportCSV,
+  onExportExcel,
 }: SheetGridViewProps) {
   const { config, rows, rowHeaders } = session;
   const [query, setQuery] = useState('');
@@ -59,7 +62,7 @@ export function SheetGridView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => exportSessionToCSV(session)}
+            onClick={() => onExportCSV(session)}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
@@ -67,7 +70,7 @@ export function SheetGridView({
           </button>
           <button
             type="button"
-            onClick={() => exportSessionToExcel(session, 'xlsx')}
+            onClick={() => void onExportExcel(session, 'xlsx')}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -75,7 +78,7 @@ export function SheetGridView({
           </button>
           <button
             type="button"
-            onClick={() => exportSessionToExcel(session, 'xls')}
+            onClick={() => void onExportExcel(session, 'xls')}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />

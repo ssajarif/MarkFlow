@@ -18,6 +18,7 @@ import {
   formatSuffixDisplay,
   getEditableColumnIndices,
   getFirstEditableColumnIndex,
+  isAllowedKeyword,
   validateCellValue,
 } from '../utils/seqAndSuffix';
 
@@ -69,15 +70,17 @@ export function FastEntryMonitor({
       ? extractRawSuffixInput(activeColConfig, currentRow[activeCol] ?? '')
       : ''
   );
+  const suffixRawRef = useRef<string>(suffixRaw);
 
   // Sync suffixRaw whenever cursor moves to a different cell or column config changes
   useEffect(() => {
     const colCfg = config.columns[activeCol];
-    if (colCfg?.mode === 'suffix') {
-      setSuffixRaw(extractRawSuffixInput(colCfg, (rows[activeRow] ?? [])[activeCol] ?? ''));
-    } else {
-      setSuffixRaw('');
-    }
+    const nextRaw =
+      colCfg?.mode === 'suffix'
+        ? extractRawSuffixInput(colCfg, (rows[activeRow] ?? [])[activeCol] ?? '')
+        : '';
+    suffixRawRef.current = nextRaw;
+    setSuffixRaw(nextRaw);
   }, [activeRow, activeCol, config.id, activeColConfig?.mode, activeColConfig?.suffixPrefix, activeColConfig?.suffixDigits, activeColConfig?.suffixZeroPad]);
 
   // Synchronously focus the active cell before paint so rapid keystrokes are never dropped
@@ -115,12 +118,14 @@ export function FastEntryMonitor({
   function commitSuffixIfNeeded(colIdx: number, rawOverride?: string) {
     const colCfg = config.columns[colIdx];
     if (!colCfg || colCfg.mode !== 'suffix') return;
-    const raw = rawOverride !== undefined ? rawOverride : suffixRaw;
+    const raw = rawOverride !== undefined ? rawOverride : suffixRawRef.current;
     const formatted = combineSuffixValue(colCfg, raw);
     if (formatted !== (currentRow[colIdx] ?? '')) {
       onUpdateCell(activeRow, colIdx, formatted);
     }
-    setSuffixRaw(extractRawSuffixInput(colCfg, formatted));
+    const synced = extractRawSuffixInput(colCfg, formatted);
+    suffixRawRef.current = synced;
+    setSuffixRaw(synced);
   }
 
   function isBlockedByValidation(colIdx: number, overrideVal?: string): boolean {
@@ -132,7 +137,7 @@ export function FastEntryMonitor({
       overrideVal !== undefined
         ? overrideVal
         : colCfg.mode === 'suffix'
-          ? suffixRaw
+          ? suffixRawRef.current
           : currentRow[colIdx] ?? '';
     return !validateCellValue(colCfg, raw).valid;
   }
@@ -197,15 +202,22 @@ export function FastEntryMonitor({
   }
 
   function updateSuffixRaw(colIdx: number, colCfg: ColumnConfig, nextRaw: string) {
-    const prevLen = suffixRaw.length;
+    const prevRaw = suffixRawRef.current;
+    const prevLen = prevRaw.length;
     const maxDigits = Math.max(1, colCfg.suffixDigits || 1);
-    const clampedRaw = nextRaw.slice(-maxDigits);
+    const hasAlphaOrKeyword =
+      isAllowedKeyword(colCfg, nextRaw) ||
+      (Boolean(colCfg.validation?.enabled) && /[a-zA-Z]/.test(nextRaw));
+    const clampedRaw = hasAlphaOrKeyword ? nextRaw : nextRaw.slice(-maxDigits);
+
+    suffixRawRef.current = clampedRaw;
     setSuffixRaw(clampedRaw);
 
     const formatted = combineSuffixValue(colCfg, clampedRaw);
     onUpdateCell(activeRow, colIdx, formatted);
 
     if (
+      !hasAlphaOrKeyword &&
       colCfg.autoAdvanceOnDigits &&
       maxDigits > 0 &&
       clampedRaw.length >= maxDigits &&
@@ -214,19 +226,17 @@ export function FastEntryMonitor({
       if (isBlockedByValidation(colIdx, clampedRaw)) {
         return;
       }
-      requestAnimationFrame(() => {
-        const posInEditable = editableCols.indexOf(colIdx);
-        if (posInEditable >= 0 && posInEditable < editableCols.length - 1) {
-          onSetCursor(activeRow, editableCols[posInEditable + 1]);
+      const posInEditable = editableCols.indexOf(colIdx);
+      if (posInEditable >= 0 && posInEditable < editableCols.length - 1) {
+        onSetCursor(activeRow, editableCols[posInEditable + 1]);
+      } else {
+        const firstCol = getFirstEditableColumnIndex(config);
+        if (activeRow + 1 < rows.length) {
+          onSetCursor(activeRow + 1, firstCol);
         } else {
-          const firstCol = getFirstEditableColumnIndex(config);
-          if (activeRow + 1 < rows.length) {
-            onSetCursor(activeRow + 1, firstCol);
-          } else {
-            onAddRow(true);
-          }
+          onAddRow(true);
         }
-      });
+      }
     }
   }
 
@@ -250,19 +260,28 @@ export function FastEntryMonitor({
         /^[a-zA-Z0-9]$/.test(e.key)
       ) {
         e.preventDefault();
+        const curRaw = suffixRawRef.current;
         const maxDigits = Math.max(1, colCfg.suffixDigits || 1);
-        updateSuffixRaw(colIdx, colCfg, (suffixRaw + e.key).slice(-maxDigits));
+        const allowFullLetters =
+          Boolean(colCfg.validation?.enabled) &&
+          (colCfg.validation?.allowedKeywords?.length ?? 0) > 0 &&
+          (/[a-zA-Z]/.test(e.key) || /[a-zA-Z]/.test(curRaw));
+        const nextCandidate = allowFullLetters
+          ? curRaw + e.key
+          : (curRaw + e.key).slice(-maxDigits);
+        updateSuffixRaw(colIdx, colCfg, nextCandidate);
         return;
       }
 
       if (e.key === 'Backspace') {
-        if (suffixRaw === '' || e.altKey) {
+        const curRaw = suffixRawRef.current;
+        if (curRaw === '' || e.altKey) {
           e.preventDefault();
           movePrevious(colIdx);
           return;
         }
         e.preventDefault();
-        updateSuffixRaw(colIdx, colCfg, suffixRaw.slice(0, -1));
+        updateSuffixRaw(colIdx, colCfg, curRaw.slice(0, -1));
         return;
       }
     } else if (e.key === 'Backspace') {
@@ -309,27 +328,30 @@ export function FastEntryMonitor({
 
   function handleCellChange(colIdx: number, colCfg: ColumnConfig, nextRawInput: string) {
     if (colCfg.mode === 'suffix') {
+      const curRaw = suffixRawRef.current;
       const maxDigits = Math.max(1, colCfg.suffixDigits || 1);
-      const prevDisplay = formatSuffixDisplay(colCfg, suffixRaw);
+      const prevDisplay = formatSuffixDisplay(colCfg, curRaw);
 
       let nextRaw = '';
       if (nextRawInput === '') {
         nextRaw = '';
+      } else if (isAllowedKeyword(colCfg, nextRawInput)) {
+        nextRaw = nextRawInput.trim();
       } else if (
         nextRawInput.length === prevDisplay.length + 1 &&
         nextRawInput.startsWith(prevDisplay)
       ) {
         const ch = nextRawInput.slice(-1);
-        nextRaw = (suffixRaw + ch).slice(-maxDigits);
+        nextRaw = (curRaw + ch).slice(-maxDigits);
       } else if (
         nextRawInput.length === prevDisplay.length + 1 &&
         nextRawInput.endsWith(prevDisplay)
       ) {
         const ch = nextRawInput[0];
-        nextRaw = (suffixRaw + ch).slice(-maxDigits);
+        nextRaw = (curRaw + ch).slice(-maxDigits);
       } else if (nextRawInput.length < prevDisplay.length) {
         const deletedCount = prevDisplay.length - nextRawInput.length;
-        nextRaw = suffixRaw.slice(0, Math.max(0, suffixRaw.length - deletedCount));
+        nextRaw = curRaw.slice(0, Math.max(0, curRaw.length - deletedCount));
       } else {
         const stripped = extractSuffixPart(colCfg, nextRawInput.trim());
         nextRaw = stripped.slice(-maxDigits);
@@ -356,8 +378,9 @@ export function FastEntryMonitor({
     if (!colCfg) return;
     if (colCfg.mode === 'suffix') {
       if (char === '.') return;
+      const curRaw = isAllowedKeyword(colCfg, suffixRawRef.current) ? '' : suffixRawRef.current;
       const maxDigits = Math.max(1, colCfg.suffixDigits || 1);
-      updateSuffixRaw(activeCol, colCfg, (suffixRaw + char).slice(-maxDigits));
+      updateSuffixRaw(activeCol, colCfg, (curRaw + char).slice(-maxDigits));
       return;
     }
     const currentVal = currentRow[activeCol] ?? '';
@@ -369,11 +392,12 @@ export function FastEntryMonitor({
     const colCfg = config.columns[activeCol];
     if (!colCfg) return;
     if (colCfg.mode === 'suffix') {
-      if (suffixRaw === '') {
+      const curRaw = suffixRawRef.current;
+      if (curRaw === '') {
         movePrevious(activeCol);
         return;
       }
-      updateSuffixRaw(activeCol, colCfg, suffixRaw.slice(0, -1));
+      updateSuffixRaw(activeCol, colCfg, curRaw.slice(0, -1));
       return;
     }
     const currentVal = currentRow[activeCol] ?? '';
@@ -539,7 +563,7 @@ export function FastEntryMonitor({
                   )}
                 </div>
 
-                {col.mode === 'suffix' ? (
+                  {col.mode === 'suffix' && !isAllowedKeyword(col, suffixDisplay) ? (
                   <div className="flex items-baseline gap-0.5 overflow-hidden">
                     {col.suffixPrefix && (
                       <span
@@ -580,10 +604,10 @@ export function FastEntryMonitor({
                       inputRefs.current[colIdx] = el;
                     }}
                     type="text"
-                    inputMode={mobileNumpadActive ? 'none' : 'decimal'}
+                    inputMode={mobileNumpadActive ? 'none' : col.mode === 'suffix' ? 'text' : 'decimal'}
                     autoComplete="off"
                     spellCheck={false}
-                    value={rawVal}
+                    value={col.mode === 'suffix' ? suffixDisplay : rawVal}
                     placeholder="—"
                     onFocus={() => {
                       if (activeCol !== colIdx) {
@@ -617,6 +641,7 @@ export function FastEntryMonitor({
                 onClick={() => {
                   if (!activeColConfig) return;
                   if (activeColConfig.mode === 'suffix') {
+                    suffixRawRef.current = kw;
                     setSuffixRaw(kw);
                   }
                   onUpdateCell(activeRow, activeCol, kw);

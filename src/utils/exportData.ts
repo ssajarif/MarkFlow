@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import { SheetSession } from '../types';
 
 function sanitizeFilename(name: string): string {
@@ -49,16 +48,38 @@ export function buildExportMatrix(session: SheetSession, onlyEnteredRows = true)
   return matrix;
 }
 
-function escapeCSVCell(value: string): string {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
+/**
+ * Neutralize spreadsheet formula injection (=, +, @, \t, \r, or non-numeric '-')
+ * while keeping genuine negative numeric scores (e.g. "-2.5") intact.
+ */
+export function neutralizeSpreadsheetFormula(value: string): string {
+  if (!value) return value;
+  const trimmed = value.trim();
+  const isNegativeNumber = /^-\d+(\.\d+)?$/.test(trimmed);
+  if (isNegativeNumber && value.startsWith('-')) {
+    return value;
+  }
+  if (/^[=+\-@\t\r]/.test(value) || (/^\s+[=+\-@]/.test(value) && !isNegativeNumber)) {
+    return `'${value}`;
   }
   return value;
 }
 
-export function exportSessionToCSV(session: SheetSession): void {
+function escapeCSVCell(value: string): string {
+  const safe = neutralizeSpreadsheetFormula(value);
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+export function generateCSVString(session: SheetSession): string {
   const matrix = buildExportMatrix(session, true);
-  const csvContent = matrix.map((row) => row.map(escapeCSVCell).join(',')).join('\r\n');
+  return matrix.map((row) => row.map(escapeCSVCell).join(',')).join('\r\n');
+}
+
+export function exportSessionToCSV(session: SheetSession): void {
+  const csvContent = generateCSVString(session);
   const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
 
@@ -71,7 +92,7 @@ export function exportSessionToCSV(session: SheetSession): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function parseCellForExcel(val: string): string | number {
+export function parseCellForExcel(val: string): string | number {
   const trimmed = val.trim();
   if (!trimmed) return '';
   // Preserve strings with leading zeros (e.g. "0042") or very long IDs (>= 12 digits)
@@ -82,13 +103,17 @@ function parseCellForExcel(val: string): string | number {
     const num = Number(trimmed);
     if (Number.isFinite(num)) return num;
   }
-  return trimmed;
+  return neutralizeSpreadsheetFormula(val);
 }
 
-export function exportSessionToExcel(session: SheetSession, format: 'xlsx' | 'xls'): void {
+export async function exportSessionToExcel(
+  session: SheetSession,
+  format: 'xlsx' | 'xls'
+): Promise<void> {
+  const XLSX = await import('xlsx');
   const stringMatrix = buildExportMatrix(session, true);
   const typedMatrix: (string | number)[][] = stringMatrix.map((row, rowIdx) =>
-    rowIdx === 0 ? row : row.map(parseCellForExcel)
+    rowIdx === 0 ? row.map((h) => neutralizeSpreadsheetFormula(h)) : row.map(parseCellForExcel)
   );
 
   const worksheet = XLSX.utils.aoa_to_sheet(typedMatrix);
