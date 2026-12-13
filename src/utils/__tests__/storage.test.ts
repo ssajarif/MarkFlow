@@ -1,7 +1,7 @@
 import { webcrypto } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { DecryptedWorkspacePayload } from '../../types';
-import { createVaultKeyMaterial, encryptWithKeyMaterial } from '../crypto';
+import { createVaultKeyMaterial, encryptWithKeyMaterial, VaultCorruptedError } from '../crypto';
 import { createDefaultColumn, createInitialSession } from '../seqAndSuffix';
 import {
   clearLegacyPlaintextStorage,
@@ -148,6 +148,104 @@ describe('encrypted two-slot vault storage & legacy migration', () => {
     const cleanup = clearLegacyPlaintextStorage(populatedStorage);
     expect(cleanup).toEqual({ ok: true, remainingKeys: [] });
     expect(populatedStorage.getItem(LEGACY_SESSIONS_KEY)).toBeNull();
+  });
+
+  it('migrates older legacy sessions missing optional fields and preserves entered marks', () => {
+    const storage = createMemoryStorage();
+    const olderShape = [
+      {
+        config: {
+          id: 'old-sheet-1',
+          name: 'Legacy Exam 2024',
+          columns: [
+            { id: 'c1', header: 'Student ID', mode: 'standard' },
+            { id: 'c2', header: 'Marks' }, // missing mode & validation
+          ],
+        },
+        rows: [
+          ['S001', '74'],
+          ['S002', '88'],
+        ],
+        setupCompleted: true,
+        // missing rowHeaders, revision, updatedAt, activeRow, activeCol
+      },
+    ];
+    storage.setItem(LEGACY_SESSIONS_KEY, JSON.stringify(olderShape));
+
+    const inspected = inspectStoredWorkspace(storage);
+    expect(inspected.status).toBe('legacy_migration');
+
+    const migrated = readAndValidateLegacyWorkspace(storage);
+    expect(migrated.v).toBe(1);
+    expect(migrated.activeId).toBe('old-sheet-1');
+    expect(migrated.sessions[0].config.columns[1].mode).toBe('standard');
+    expect(migrated.sessions[0].rows).toEqual([
+      ['S001', '74'],
+      ['S002', '88'],
+    ]);
+    expect(migrated.sessions[0].rowHeaders).toEqual(['SL No. 1', 'SL No. 2']);
+    expect(migrated.sessions[0].revision).toBe(0);
+    expect(migrated.securitySettings).toEqual(DEFAULT_SECURITY_SETTINGS);
+  });
+
+  it('handles malformed JSON and unrecognized/invalid legacy storage without overwriting it', () => {
+    const malformedStorage = createMemoryStorage();
+    malformedStorage.setItem(LEGACY_SESSIONS_KEY, '{broken-legacy-json');
+    const badJsonResult = inspectStoredWorkspace(malformedStorage);
+    expect(badJsonResult.status).toBe('corrupted');
+    expect(malformedStorage.getItem(LEGACY_SESSIONS_KEY)).toBe('{broken-legacy-json');
+
+    const incompatibleStorage = createMemoryStorage();
+    const unknownPayload = '{"unexpectedWrapper":true,"count":42}';
+    incompatibleStorage.setItem(LEGACY_SESSIONS_KEY, unknownPayload);
+    const badShapeResult = inspectStoredWorkspace(incompatibleStorage);
+    expect(badShapeResult.status).toBe('corrupted');
+    // Crucial: must NOT delete or overwrite unrecognized stored data
+    expect(incompatibleStorage.getItem(LEGACY_SESSIONS_KEY)).toBe(unknownPayload);
+  });
+
+  it('rejects structurally invalid decrypted payloads instead of fabricating empty defaults', () => {
+    expect(() => parseDecryptedWorkspacePayload('not-json')).toThrow(VaultCorruptedError);
+    expect(() => parseDecryptedWorkspacePayload('[]')).toThrow(VaultCorruptedError);
+    expect(() =>
+      parseDecryptedWorkspacePayload(
+        JSON.stringify({
+          v: 2,
+          sessions: [createInitialSession()],
+          activeId: 'x',
+        })
+      )
+    ).toThrow(VaultCorruptedError);
+
+    expect(() =>
+      parseDecryptedWorkspacePayload(
+        JSON.stringify({
+          v: 1,
+          activeId: 's1',
+          sessions: [
+            {
+              config: { id: 's1', name: 'Corrupt', columns: [] },
+              rows: [['10']],
+            },
+          ],
+        })
+      )
+    ).toThrow(VaultCorruptedError);
+
+    expect(() =>
+      parseDecryptedWorkspacePayload(
+        JSON.stringify({
+          v: 1,
+          activeId: 's1',
+          sessions: [
+            {
+              config: { id: 's1', name: 'Corrupt', columns: [{ header: 'Q1', mode: 'standard' }] },
+              rows: 'corrupted-rows-string',
+            },
+          ],
+        })
+      )
+    ).toThrow(VaultCorruptedError);
   });
 
   it('verifies removal of every key and reports remaining keys when storage cleanup fails', async () => {

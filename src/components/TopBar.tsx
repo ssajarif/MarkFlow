@@ -23,6 +23,8 @@ interface TopBarProps {
   onLockWorkspace: () => void;
   onExportCSV: (session: SheetSession) => void;
   onExportExcel: (session: SheetSession, format: 'xlsx' | 'xls') => Promise<void> | void;
+  onBackupWorkspace: () => void;
+  onTriggerRestoreBackup: () => void;
   session: SheetSession;
   vaultStatus: VaultStatus;
   saveStatus: SaveStatus;
@@ -40,6 +42,8 @@ export function TopBar({
   onLockWorkspace,
   onExportCSV,
   onExportExcel,
+  onBackupWorkspace,
+  onTriggerRestoreBackup,
   session,
   vaultStatus,
   saveStatus,
@@ -126,9 +130,9 @@ export function TopBar({
                 className={`hidden lg:inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md whitespace-nowrap ${
                   saveStatus === 'error'
                     ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300'
-                    : saveStatus === 'saving'
-                      ? 'text-slate-500 dark:text-slate-400'
-                      : 'text-emerald-700 dark:text-emerald-400'
+                    : saveStatus === 'saved'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 {saveStatus === 'error' && <AlertCircle className="w-3 h-3 shrink-0" />}
@@ -137,7 +141,9 @@ export function TopBar({
                     ? 'Save failed'
                     : saveStatus === 'saving'
                       ? 'Saving...'
-                      : 'Saved'}
+                      : saveStatus === 'saved'
+                        ? 'Saved'
+                        : 'Not saved yet'}
                 </span>
               </span>
 
@@ -199,7 +205,7 @@ export function TopBar({
                 <button
                   type="button"
                   onClick={() => setExportOpen((v) => !v)}
-                  aria-label="More export formats"
+                  aria-label="More export and backup options"
                   aria-expanded={exportOpen}
                   className="inline-flex items-center px-1.5 sm:px-2 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 border-l border-blue-600 dark:border-blue-500 rounded-r-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 >
@@ -207,7 +213,7 @@ export function TopBar({
                 </button>
 
                 {exportOpen && (
-                  <div className="absolute right-0 top-full mt-1.5 w-48 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-lg z-50">
+                  <div className="absolute right-0 top-full mt-1.5 w-60 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-lg z-50">
                     <button
                       type="button"
                       onClick={() => {
@@ -240,6 +246,31 @@ export function TopBar({
                     >
                       <span>Download Legacy (.xls)</span>
                       <span className="text-slate-400 font-mono">.xls</span>
+                    </button>
+
+                    <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onBackupWorkspace();
+                        setExportOpen(false);
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-xs font-semibold text-blue-700 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between"
+                    >
+                      <span>Backup Workspace</span>
+                      <span className="text-slate-400 font-mono">.json</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onTriggerRestoreBackup();
+                        setExportOpen(false);
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between"
+                    >
+                      <span>Restore Workspace...</span>
+                      <span className="text-slate-400 font-mono">.json</span>
                     </button>
                   </div>
                 )}

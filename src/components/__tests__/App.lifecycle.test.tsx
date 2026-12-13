@@ -12,6 +12,12 @@ import {
   VAULT_SLOT_A_KEY,
   VAULT_SLOT_B_KEY,
 } from '../../utils/storage';
+import { createDefaultColumn, createInitialSession } from '../../utils/seqAndSuffix';
+import {
+  serializeWorkspaceBackup,
+  WORKSPACE_BACKUP_FORMAT,
+} from '../../utils/workspaceBackup';
+import * as workspaceBackup from '../../utils/workspaceBackup';
 
 beforeEach(() => {
   Object.defineProperty(globalThis, 'crypto', {
@@ -200,5 +206,215 @@ describe('App data lifecycle, lock failure safety, and Done export invalidation'
     fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
     dialog = screen.getByRole('dialog');
     expect(await within(dialog).findByText('Modified since last export')).toBeInTheDocument();
+  });
+
+  it('shows Save failed (never Saved) on storage quota error and offers full-workspace backup download', async () => {
+    const downloadSpy = vi.spyOn(workspaceBackup, 'downloadWorkspaceBackup');
+    render(<App />);
+    await createAndUnlockWorkspace('quota-pass-1');
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Start Fast Entry/i })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /Full Sheet/i })[0]);
+
+    const origSetItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string
+    ) {
+      if (key === VAULT_SLOT_A_KEY || key === VAULT_SLOT_B_KEY) {
+        throw new Error('QuotaExceededError');
+      }
+      return origSetItem.call(this, key, value);
+    });
+
+    const partAInput = await screen.findByLabelText(/SL No\. 1 Part A/i);
+    fireEvent.change(partAInput, { target: { value: '47' } });
+
+    // Wait for debounced save to fail
+    expect(await screen.findByText('Save failed')).toBeInTheDocument();
+    expect(screen.queryByText(/^Saved$/)).not.toBeInTheDocument();
+
+    const backupBtn = await screen.findByRole('button', {
+      name: /Download Full Backup \(\.json\)/i,
+    });
+    fireEvent.click(backupBtn);
+    expect(downloadSpy).toHaveBeenCalledTimes(1);
+    const passedPayload = downloadSpy.mock.calls[0][0];
+    expect(passedPayload.sessions[0].rows[0][1]).toBe('47');
+  });
+
+  it('preserves corrupted local storage if backup restore fails validation or is cancelled, and restores after explicit confirmation', async () => {
+    localStorage.setItem(VAULT_SLOT_A_KEY, '{corrupted-vault-data');
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: /Saved Workspace Unreadable/i })
+    ).toBeInTheDocument();
+    expect(localStorage.getItem(VAULT_SLOT_A_KEY)).toBe('{corrupted-vault-data');
+
+    const fileInput = screen.getByLabelText(/Select workspace backup file/i);
+    const badFile = new File(['{bad-json'], 'bad.json', { type: 'application/json' });
+    fireEvent.change(fileInput, { target: { files: [badFile] } });
+
+    const badDialog = await screen.findByRole('dialog');
+    expect(await within(badDialog).findByText(/not valid JSON/i)).toBeInTheDocument();
+    fireEvent.click(within(badDialog).getByRole('button', { name: /^Cancel$/i }));
+    // Corrupted storage must still be untouched
+    expect(localStorage.getItem(VAULT_SLOT_A_KEY)).toBe('{corrupted-vault-data');
+
+    const restoredSheet = createInitialSession();
+    restoredSheet.config.id = 'from-corrupt-1';
+    restoredSheet.config.name = 'Recovered Exam Sheet';
+    restoredSheet.rows = [['2106001', '81', '19', '100']];
+    restoredSheet.setupCompleted = true;
+
+    const validJson = serializeWorkspaceBackup({
+      v: 1,
+      activeId: 'from-corrupt-1',
+      sessions: [restoredSheet],
+      echoSettings: { displayMs: 1200, pauseMs: 400, includeSequential: false },
+      securitySettings: { inactivityTimeoutMs: 5 * 60 * 1000 },
+    });
+    const validFile = new File([validJson], 'recovered.marks-backup.json', {
+      type: 'application/json',
+    });
+
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    const restoreDialog = await screen.findByRole('dialog');
+    expect(await within(restoreDialog).findByText('Recovered Exam Sheet')).toBeInTheDocument();
+    fireEvent.click(within(restoreDialog).getByRole('checkbox'));
+    fireEvent.click(within(restoreDialog).getByRole('button', { name: /Continue & Set Password/i }));
+
+    // Set workspace password to encrypt restored data
+    fireEvent.change(await screen.findByLabelText(/^Password \(min/i), {
+      target: { value: 'recover-pass-1' },
+    });
+    fireEvent.change(screen.getByLabelText(/Confirm Password/i), {
+      target: { value: 'recover-pass-1' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Create & Encrypt Workspace/i }));
+
+    await screen.findByRole('button', { name: /Lock workspace/i });
+    fireEvent.click(screen.getAllByRole('button', { name: /Full Sheet/i })[0]);
+    expect(await screen.findByRole('heading', { name: 'Recovered Exam Sheet' })).toBeInTheDocument();
+    expect(await screen.findByLabelText(/SL No\. 1 Part A/i)).toHaveValue('81');
+  });
+
+  it('validates restore files, leaves current workspace untouched on invalid/failed restore, and restores confirmed multi-sheet backups', async () => {
+    render(<App />);
+    await createAndUnlockWorkspace('restore-pass-1');
+
+    // Customize current sheet so we can assert it stays untouched if restore fails or is invalid
+    fireEvent.change(screen.getByLabelText(/Exam \/ Batch Name/i), {
+      target: { value: 'Original Active Batch' },
+    });
+
+    const fileInput = screen.getByLabelText(/Select workspace backup file/i);
+
+    // 1. Try restoring an unsupported v2 backup -> must fail validation & leave original batch intact
+    const unsupportedFile = new File(
+      [
+        JSON.stringify({
+          format: WORKSPACE_BACKUP_FORMAT,
+          version: 2,
+          workspace: {},
+        }),
+      ],
+      'future.marks-backup.json',
+      { type: 'application/json' }
+    );
+    fireEvent.change(fileInput, { target: { files: [unsupportedFile] } });
+    const badDialog = await screen.findByRole('dialog');
+    expect(
+      await within(badDialog).findByText(/Unsupported workspace backup version \(v2\)/i)
+    ).toBeInTheDocument();
+    fireEvent.click(within(badDialog).getByRole('button', { name: /^Cancel$/i }));
+    expect(screen.getByLabelText(/Exam \/ Batch Name/i)).toHaveValue('Original Active Batch');
+
+    // 2. Prepare valid multi-sheet backup
+    const restoredSheet1 = createInitialSession();
+    restoredSheet1.config.id = 'restored-s1';
+    restoredSheet1.config.name = 'Restored Physics Batch';
+    restoredSheet1.config.columns = [
+      createDefaultColumn(0, { header: 'ID', mode: 'standard' }),
+      createDefaultColumn(1, { header: 'Score', mode: 'standard' }),
+    ];
+    restoredSheet1.rows = [['PHY-01', '95']];
+    restoredSheet1.rowHeaders = ['Hall B-1'];
+    restoredSheet1.setupCompleted = true;
+
+    const restoredSheet2 = createInitialSession();
+    restoredSheet2.config.id = 'restored-s2';
+    restoredSheet2.config.name = 'Restored Lab Batch';
+    restoredSheet2.rows = [['2106001', '15', '25', '40']];
+    restoredSheet2.setupCompleted = true;
+
+    const backupJson = serializeWorkspaceBackup({
+      v: 1,
+      activeId: 'restored-s1',
+      sessions: [restoredSheet1, restoredSheet2],
+      echoSettings: { displayMs: 1500, pauseMs: 300, includeSequential: false },
+      securitySettings: { inactivityTimeoutMs: 10 * 60 * 1000 },
+    });
+    const validFile = new File([backupJson], 'exam-backup.marks-backup.json', {
+      type: 'application/json',
+    });
+
+    // 3. Simulate storage write failure during restore -> current workspace MUST remain untouched
+    const origSetItem = Storage.prototype.setItem;
+    let blockWrites = true;
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string
+    ) {
+      if (blockWrites && (key === VAULT_SLOT_A_KEY || key === VAULT_SLOT_B_KEY)) {
+        throw new Error('QuotaExceededError');
+      }
+      return origSetItem.call(this, key, value);
+    });
+
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    const previewDialog = await screen.findByRole('dialog');
+    expect(await within(previewDialog).findByText('Restored Physics Batch')).toBeInTheDocument();
+    expect(within(previewDialog).getByText('Restored Lab Batch')).toBeInTheDocument();
+
+    const restoreSubmitBtn = within(previewDialog).getByRole('button', {
+      name: /^Restore Workspace$/i,
+    });
+    expect(restoreSubmitBtn).toBeDisabled();
+
+    // Must check explicit confirmation first
+    fireEvent.click(within(previewDialog).getByRole('checkbox'));
+    expect(restoreSubmitBtn).toBeEnabled();
+
+    fireEvent.click(restoreSubmitBtn);
+    expect(
+      await within(previewDialog).findByText(/Could not save encrypted workspace|storage/i)
+    ).toBeInTheDocument();
+    // Close modal -> verify original batch is still intact
+    fireEvent.click(within(previewDialog).getByRole('button', { name: /^Cancel$/i }));
+    expect(screen.getByLabelText(/Exam \/ Batch Name/i)).toHaveValue('Original Active Batch');
+
+    // 4. Unblock storage and confirm restore -> workspace updates and persists
+    blockWrites = false;
+    setItemSpy.mockRestore();
+
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    const okDialog = await screen.findByRole('dialog');
+    fireEvent.click(await within(okDialog).findByRole('checkbox'));
+    fireEvent.click(within(okDialog).getByRole('button', { name: /^Restore Workspace$/i }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: /Restore Workspace Backup/i })).not.toBeInTheDocument()
+    );
+
+    // Switch to Full Sheet to verify both restored sheets and values are present
+    fireEvent.click(screen.getAllByRole('button', { name: /Full Sheet/i })[0]);
+    expect(await screen.findByRole('heading', { name: 'Restored Physics Batch' })).toBeInTheDocument();
+    expect(screen.getByText('Hall B-1')).toBeInTheDocument();
+    const selector = screen.getByLabelText(/Switch saved exam batch/i);
+    expect(within(selector).getByText(/Restored Lab Batch/i)).toBeInTheDocument();
   });
 });

@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
-import { Download, FileSpreadsheet, FolderPlus, Plus, Search, Trash2, Upload } from 'lucide-react';
+import {
+  Download,
+  FileArchive,
+  FileSpreadsheet,
+  FolderPlus,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { SheetSession } from '../types';
 import { validateCellValue } from '../utils/seqAndSuffix';
 
@@ -13,6 +22,8 @@ interface SheetGridViewProps {
   onJumpToEntry: (row: number, col: number) => void;
   onAddRow: (focusNewRow?: boolean) => void;
   onTriggerImport?: () => void;
+  onBackupWorkspace?: () => void;
+  onTriggerRestoreBackup?: () => void;
   onExportCSV: (session: SheetSession) => void;
   onExportExcel: (session: SheetSession, format: 'xlsx' | 'xls') => Promise<void> | void;
 }
@@ -27,6 +38,8 @@ export function SheetGridView({
   onJumpToEntry,
   onAddRow,
   onTriggerImport,
+  onBackupWorkspace,
+  onTriggerRestoreBackup,
   onExportCSV,
   onExportExcel,
 }: SheetGridViewProps) {
@@ -120,6 +133,28 @@ export function SheetGridView({
             >
               <Upload className="w-3.5 h-3.5" />
               <span>Import CSV / Excel</span>
+            </button>
+          )}
+
+          {onBackupWorkspace && (
+            <button
+              type="button"
+              onClick={onBackupWorkspace}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+            >
+              <FileArchive className="w-3.5 h-3.5" />
+              <span>Backup Workspace</span>
+            </button>
+          )}
+
+          {onTriggerRestoreBackup && (
+            <button
+              type="button"
+              onClick={onTriggerRestoreBackup}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Restore Backup</span>
             </button>
           )}
 

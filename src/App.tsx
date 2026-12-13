@@ -6,6 +6,7 @@ import { FastEntryMonitor } from './components/FastEntryMonitor';
 import { ImportModal } from './components/ImportModal';
 import { PasswordModal, PasswordModalMode } from './components/PasswordModal';
 import { RecoveryScreen } from './components/RecoveryScreen';
+import { RestoreBackupModal } from './components/RestoreBackupModal';
 import { SetupView } from './components/SetupView';
 import { SheetGridView } from './components/SheetGridView';
 import { ShortcutsModal } from './components/ShortcutsModal';
@@ -61,8 +62,16 @@ import {
   parseDecryptedWorkspacePayload,
   saveTheme,
   writeEncryptedVault,
+  writeSlotAndVerify,
 } from './utils/storage';
 import { migrateLegacyWorkspace, rotateVaultPassword } from './utils/vaultLifecycle';
+import {
+  downloadWorkspaceBackup,
+  parseAndValidateWorkspaceBackup,
+  readBackupFileText,
+  summarizeWorkspacePayload,
+  WorkspaceBackupSummary,
+} from './utils/workspaceBackup';
 
 interface PendingImportParams {
   fileName: string;
@@ -113,10 +122,20 @@ export default function App() {
   const [importNotice, setImportNotice] = useState<string | null>(null);
   const [setupNonce, setSetupNonce] = useState(0);
 
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [restoreLoading, setRestoreLoading] = useState(false);
+  const [restoreRestoring, setRestoreRestoring] = useState(false);
+  const [restoreFileName, setRestoreFileName] = useState<string | null>(null);
+  const [restoreSummary, setRestoreSummary] = useState<WorkspaceBackupSummary | null>(null);
+  const [restorePayload, setRestorePayload] = useState<DecryptedWorkspacePayload | null>(null);
+  const [restoreParseError, setRestoreParseError] = useState<string | null>(null);
+  const [restoreActionError, setRestoreActionError] = useState<string | null>(null);
+
   // Refs for cryptographic material & synchronized state
   const keyMaterialRef = useRef<VaultKeyMaterial | null>(null);
   const lockedEnvelopeRef = useRef<EncryptedWorkspaceEnvelope | null>(initialInspection.envelope);
   const pendingImportRef = useRef<PendingImportParams | null>(null);
+  const pendingRestoreRef = useRef<DecryptedWorkspacePayload | null>(null);
 
   const vaultStatusRef = useRef(vaultStatus);
   vaultStatusRef.current = vaultStatus;
@@ -144,6 +163,8 @@ export default function App() {
   );
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const importRequestIdRef = useRef(0);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const backupRequestIdRef = useRef(0);
   const lastActivityRef = useRef<number>(Date.now());
 
   const activeSession =
@@ -295,6 +316,7 @@ export default function App() {
     lastSaveFailedRef.current = false;
     keyMaterialRef.current = null;
     pendingImportRef.current = null;
+    pendingRestoreRef.current = null;
     setupCommitRef.current = null;
 
     setSessions([]);
@@ -305,6 +327,11 @@ export default function App() {
     setImportWorkbook(null);
     setImportError(null);
     setImportNotice(null);
+    setRestoreOpen(false);
+    setRestoreSummary(null);
+    setRestorePayload(null);
+    setRestoreParseError(null);
+    setRestoreActionError(null);
     setDoneOpen(false);
     setShortcutsOpen(false);
     setPasswordModalOpen(false);
@@ -515,6 +542,7 @@ export default function App() {
     keyMaterialRef.current = null;
     lockedEnvelopeRef.current = null;
     pendingImportRef.current = null;
+    pendingRestoreRef.current = null;
     setSessions([]);
     setActiveId('');
     setUnlockError(null);
@@ -575,14 +603,25 @@ export default function App() {
         }
 
         const material = await createVaultKeyMaterial(password);
-        const nextSec: WorkspaceSecuritySettings = { inactivityTimeoutMs };
-
         let nextSessions: SheetSession[];
         let nextActiveId: string;
-        const nextEcho: EchoSettings = { ...DEFAULT_ECHO_SETTINGS };
+        let nextEcho: EchoSettings = { ...DEFAULT_ECHO_SETTINGS };
+        let nextSec: WorkspaceSecuritySettings = { inactivityTimeoutMs };
         let nextNotice: string | null = null;
+        let restoredSetupCompleted = false;
+        const restoringBackup = Boolean(pendingRestoreRef.current);
 
-        if (pendingImportRef.current) {
+        if (pendingRestoreRef.current) {
+          const restored = pendingRestoreRef.current;
+          nextSessions = restored.sessions;
+          const activeFromBackup =
+            restored.sessions.find((s) => s.config.id === restored.activeId) ??
+            restored.sessions[0];
+          nextActiveId = activeFromBackup.config.id;
+          nextEcho = restored.echoSettings;
+          nextSec = { inactivityTimeoutMs };
+          restoredSetupCompleted = activeFromBackup.setupCompleted;
+        } else if (pendingImportRef.current) {
           const pending = pendingImportRef.current;
           const {
             session: importedSession,
@@ -612,14 +651,24 @@ export default function App() {
           securitySettings: nextSec,
         };
 
-        const envelope = await encryptWithKeyMaterial(JSON.stringify(payload), material);
+        const serialized = JSON.stringify(payload);
+        const envelope = await encryptWithKeyMaterial(serialized, material);
         const writeRes = writeEncryptedVault(envelope);
         if (!writeRes.ok) {
           setPasswordModalError(writeRes.error);
           return;
         }
 
+        if (restoringBackup) {
+          // Ensure redundant slot is updated with the new password and old legacy keys do not linger
+          const backupSlot: 'a' | 'b' = writeRes.slot === 'a' ? 'b' : 'a';
+          const backupEnvelope = await encryptWithKeyMaterial(serialized, material);
+          writeSlotAndVerify(backupSlot, backupEnvelope, undefined, false);
+          clearLegacyPlaintextStorage();
+        }
+
         pendingImportRef.current = null;
+        pendingRestoreRef.current = null;
         skipSaveRef.current = false;
         dirtyRef.current = false;
         lastSaveFailedRef.current = false;
@@ -634,9 +683,11 @@ export default function App() {
         setImportNotice(nextNotice);
         setErasedNotice(false);
         setLegacyCleanupWarning(null);
+        setCorruptedReason(undefined);
+        setUnlockError(null);
         setSaveStatus('saved');
         setSaveError(null);
-        setMode('setup');
+        setMode(restoringBackup && restoredSetupCompleted ? 'entry' : 'setup');
         setSetupNonce((n) => n + 1);
         setPasswordModalOpen(false);
         setVaultStatus('unlocked');
@@ -827,6 +878,7 @@ export default function App() {
     keyMaterialRef.current = null;
     lockedEnvelopeRef.current = null;
     pendingImportRef.current = null;
+    pendingRestoreRef.current = null;
 
     setSessions([]);
     setActiveId('');
@@ -967,6 +1019,130 @@ export default function App() {
     [vaultStatus, importWorkbook, activeSession, activeId]
   );
 
+  const handleBackupWorkspace = useCallback(() => {
+    if (vaultStatusRef.current !== 'unlocked') return;
+    try {
+      const committedSessions = commitSetupIfNeededSynchronously();
+      if (committedSessions) {
+        setSessions(committedSessions);
+      }
+      const payload = buildCurrentPayload(committedSessions);
+      downloadWorkspaceBackup(payload);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Could not generate workspace backup file.'
+      );
+    }
+  }, [buildCurrentPayload, commitSetupIfNeededSynchronously]);
+
+  const handleTriggerRestoreBackup = useCallback(() => {
+    if (backupInputRef.current) {
+      backupInputRef.current.value = '';
+      backupInputRef.current.click();
+    }
+  }, []);
+
+  const handleBackupFileChange = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reqId = ++backupRequestIdRef.current;
+      setRestoreFileName(file.name);
+      setRestoreSummary(null);
+      setRestorePayload(null);
+      setRestoreParseError(null);
+      setRestoreActionError(null);
+      setRestoreLoading(true);
+      setRestoreOpen(true);
+
+      try {
+        const text = await readBackupFileText(file);
+        if (backupRequestIdRef.current !== reqId) return;
+        const parsed = parseAndValidateWorkspaceBackup(text);
+        if (!parsed.ok) {
+          setRestoreParseError(parsed.error);
+          return;
+        }
+        setRestoreSummary(parsed.summary);
+        setRestorePayload(parsed.payload);
+      } catch (err) {
+        if (backupRequestIdRef.current !== reqId) return;
+        setRestoreParseError(
+          err instanceof Error ? err.message : 'Could not read the selected backup file.'
+        );
+      } finally {
+        if (backupRequestIdRef.current === reqId) {
+          setRestoreLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  const handleConfirmRestoreBackup = useCallback(
+    async (restoredPayload: DecryptedWorkspacePayload) => {
+      setRestoreActionError(null);
+
+      // Locked / empty / legacy / corrupted state: validate complete, now collect password to encrypt before writing storage
+      if (vaultStatusRef.current !== 'unlocked' || !keyMaterialRef.current) {
+        pendingImportRef.current = null;
+        pendingRestoreRef.current = restoredPayload;
+        setRestoreOpen(false);
+        setPasswordModalMode('create');
+        setPasswordModalError(null);
+        setPasswordModalOpen(true);
+        return;
+      }
+
+      // Unlocked state: write & verify encrypted vault FIRST so failed persistence leaves current workspace intact
+      const material = keyMaterialRef.current;
+      setRestoreRestoring(true);
+      try {
+        clearScheduledSave();
+        await saveChainRef.current;
+
+        const serialized = JSON.stringify(restoredPayload);
+        const envelope = await encryptWithKeyMaterial(serialized, material);
+        const writeRes = writeEncryptedVault(envelope);
+        if (!writeRes.ok) {
+          setRestoreActionError(writeRes.error);
+          return;
+        }
+
+        const restoredActive =
+          restoredPayload.sessions.find((s) => s.config.id === restoredPayload.activeId) ??
+          restoredPayload.sessions[0];
+
+        dirtyRef.current = false;
+        lastSaveFailedRef.current = false;
+        skipSaveRef.current = false;
+        lockedEnvelopeRef.current = envelope;
+
+        setSessions(restoredPayload.sessions);
+        setActiveId(restoredActive.config.id);
+        setEchoSettings(restoredPayload.echoSettings);
+        setSecuritySettings(restoredPayload.securitySettings);
+        setExportedRevisions({});
+        setImportNotice(null);
+        setErasedNotice(false);
+        setSaveStatus('saved');
+        setSaveError(null);
+        setMode(restoredActive.setupCompleted ? 'entry' : 'setup');
+        setSetupNonce((n) => n + 1);
+        setRestoreOpen(false);
+      } catch (err) {
+        setRestoreActionError(
+          err instanceof Error
+            ? err.message
+            : 'Could not persist restored workspace. Your current workspace remains unchanged.'
+        );
+      } finally {
+        setRestoreRestoring(false);
+      }
+    },
+    [clearScheduledSave]
+  );
+
   // Global keyboard shortcuts
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -1045,6 +1221,8 @@ export default function App() {
         onLockWorkspace={() => void handleLockWorkspace(false)}
         onExportCSV={handleExportCSV}
         onExportExcel={handleExportExcel}
+        onBackupWorkspace={handleBackupWorkspace}
+        onTriggerRestoreBackup={handleTriggerRestoreBackup}
         session={activeSession}
         vaultStatus={vaultStatus}
         saveStatus={saveStatus}
@@ -1106,13 +1284,20 @@ export default function App() {
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{saveError}</span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void flushPendingSave(commitSetupIfNeededSynchronously())}
                 className="px-2.5 py-1 font-semibold rounded bg-red-600 hover:bg-red-700 text-white"
               >
                 Retry Save
+              </button>
+              <button
+                type="button"
+                onClick={handleBackupWorkspace}
+                className="px-2.5 py-1 font-semibold rounded border border-red-300 dark:border-red-700 bg-white dark:bg-slate-900 text-red-700 dark:text-red-200"
+              >
+                Download Full Backup (.json)
               </button>
               <button
                 type="button"
@@ -1123,9 +1308,9 @@ export default function App() {
                     // surfaced above
                   }
                 }}
-                className="px-2.5 py-1 font-semibold rounded border border-red-300 dark:border-red-700 bg-white dark:bg-slate-900 text-red-700 dark:text-red-200"
+                className="px-2.5 py-1 font-medium rounded border border-red-200 dark:border-red-800 bg-white/80 dark:bg-slate-900/80 text-red-700 dark:text-red-300"
               >
-                Download CSV Backup
+                Export Active CSV
               </button>
             </div>
           </div>
@@ -1143,6 +1328,7 @@ export default function App() {
           onDiscardWorkspace={handleDiscardWorkspace}
           onStartNewWorkspace={() => {
             pendingImportRef.current = null;
+            pendingRestoreRef.current = null;
             setErasedNotice(false);
             setDiscardError(null);
             setPasswordModalMode('create');
@@ -1150,8 +1336,10 @@ export default function App() {
             setPasswordModalOpen(true);
           }}
           onTriggerImport={handleTriggerImport}
+          onTriggerRestoreBackup={handleTriggerRestoreBackup}
           onEncryptLegacyWorkspace={() => {
             pendingImportRef.current = null;
+            pendingRestoreRef.current = null;
             setDiscardError(null);
             setPasswordModalMode('migrate');
             setPasswordModalError(null);
@@ -1208,6 +1396,8 @@ export default function App() {
               }}
               onAddRow={handleAddRow}
               onTriggerImport={handleTriggerImport}
+              onBackupWorkspace={handleBackupWorkspace}
+              onTriggerRestoreBackup={handleTriggerRestoreBackup}
               onExportCSV={handleExportCSV}
               onExportExcel={handleExportExcel}
             />
@@ -1220,6 +1410,15 @@ export default function App() {
         type="file"
         accept=".csv,.xlsx,.xls,.tsv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         onChange={handleImportFileChange}
+        className="hidden"
+      />
+
+      <input
+        ref={backupInputRef}
+        type="file"
+        accept=".json,.marks-backup.json,application/json"
+        aria-label="Select workspace backup file"
+        onChange={handleBackupFileChange}
         className="hidden"
       />
 
@@ -1239,13 +1438,45 @@ export default function App() {
         }}
       />
 
+      <RestoreBackupModal
+        open={restoreOpen}
+        loading={restoreLoading}
+        restoring={restoreRestoring}
+        fileName={restoreFileName}
+        summary={restoreSummary}
+        payload={restorePayload}
+        parseError={restoreParseError}
+        restoreError={restoreActionError}
+        vaultStatus={vaultStatus}
+        existingSummary={
+          vaultStatus === 'unlocked' && sessions.length > 0
+            ? summarizeWorkspacePayload({ sessions, echoSettings, securitySettings })
+            : null
+        }
+        onChooseFile={handleTriggerRestoreBackup}
+        onDownloadCurrentBackup={
+          vaultStatus === 'unlocked' ? handleBackupWorkspace : undefined
+        }
+        onConfirmRestore={handleConfirmRestoreBackup}
+        onClose={() => {
+          backupRequestIdRef.current++;
+          setRestoreLoading(false);
+          setRestoreRestoring(false);
+          setRestoreOpen(false);
+        }}
+      />
+
       <PasswordModal
         open={passwordModalOpen}
         mode={passwordModalMode}
         currentTimeoutMs={securitySettings.inactivityTimeoutMs}
         busy={passwordModalBusy}
         externalError={passwordModalError}
-        onClose={() => setPasswordModalOpen(false)}
+        onClose={() => {
+          pendingImportRef.current = null;
+          pendingRestoreRef.current = null;
+          setPasswordModalOpen(false);
+        }}
         onCreatePassword={handleCreateOrMigratePassword}
         onUpdateSecuritySettings={handleUpdateSecuritySettings}
         onChangePassword={handleChangePassword}

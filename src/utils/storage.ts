@@ -73,8 +73,12 @@ export function getSlotKey(slot: 'a' | 'b'): string {
   return slot === 'a' ? VAULT_SLOT_A_KEY : VAULT_SLOT_B_KEY;
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
 export function sanitizeEchoSettings(raw: unknown): EchoSettings {
-  if (!raw || typeof raw !== 'object') {
+  if (!isPlainRecord(raw)) {
     return { ...DEFAULT_ECHO_SETTINGS };
   }
   const parsed = raw as Partial<EchoSettings>;
@@ -101,7 +105,7 @@ export function sanitizeEchoSettings(raw: unknown): EchoSettings {
 }
 
 export function sanitizeSecuritySettings(raw: unknown): WorkspaceSecuritySettings {
-  if (!raw || typeof raw !== 'object') {
+  if (!isPlainRecord(raw)) {
     return { ...DEFAULT_SECURITY_SETTINGS };
   }
   const parsed = raw as Partial<WorkspaceSecuritySettings>;
@@ -115,31 +119,83 @@ export function sanitizeSecuritySettings(raw: unknown): WorkspaceSecuritySetting
   return { ...DEFAULT_SECURITY_SETTINGS };
 }
 
-function sanitizeColumn(raw: unknown, idx: number): ColumnConfig {
+function validateAndMigrateColumn(
+  raw: unknown,
+  idx: number,
+  sheetLabel: string,
+  allowMissingMode: boolean
+): ColumnConfig {
+  if (!isPlainRecord(raw)) {
+    throw new VaultCorruptedError(`${sheetLabel}: column ${idx + 1} is malformed.`);
+  }
   const fallback = createDefaultColumn(idx);
-  if (!raw || typeof raw !== 'object') return fallback;
   const obj = raw as Partial<ColumnConfig>;
-  const mode: ColumnMode =
-    obj.mode === 'sequential' || obj.mode === 'suffix' || obj.mode === 'standard'
-      ? obj.mode
-      : 'standard';
 
-  const rawValidation = obj.validation;
-  const validation = rawValidation
-    ? {
-        enabled: Boolean(rawValidation.enabled),
-        min: typeof rawValidation.min === 'string' ? rawValidation.min : '',
-        max: typeof rawValidation.max === 'string' ? rawValidation.max : '',
-        integerOnly: Boolean(rawValidation.integerOnly),
-        blockInvalidAdvance:
-          typeof rawValidation.blockInvalidAdvance === 'boolean'
-            ? rawValidation.blockInvalidAdvance
-            : true,
-        allowedKeywords: Array.isArray(rawValidation.allowedKeywords)
-          ? rawValidation.allowedKeywords.map((k) => String(k ?? '').trim()).filter(Boolean)
-          : [],
-      }
-    : fallback.validation;
+  if (obj.id !== undefined && typeof obj.id !== 'string') {
+    throw new VaultCorruptedError(`${sheetLabel}: column ${idx + 1} has an invalid ID.`);
+  }
+  if (obj.header !== undefined && typeof obj.header !== 'string') {
+    throw new VaultCorruptedError(`${sheetLabel}: column ${idx + 1} has an invalid header.`);
+  }
+  if (obj.header === undefined && !allowMissingMode) {
+    throw new VaultCorruptedError(`${sheetLabel}: column ${idx + 1} is missing its header.`);
+  }
+
+  let mode: ColumnMode;
+  if (obj.mode === 'sequential' || obj.mode === 'suffix' || obj.mode === 'standard') {
+    mode = obj.mode;
+  } else if (obj.mode === undefined && allowMissingMode) {
+    mode = 'standard';
+  } else {
+    throw new VaultCorruptedError(
+      `${sheetLabel}: column ${idx + 1} has unsupported mode "${String(obj.mode)}".`
+    );
+  }
+
+  const numericChecks: Array<[unknown, string]> = [
+    [obj.seqStart, 'seqStart'],
+    [obj.seqStep, 'seqStep'],
+    [obj.seqPadLength, 'seqPadLength'],
+    [obj.suffixDigits, 'suffixDigits'],
+  ];
+  for (const [val, field] of numericChecks) {
+    if (val !== undefined && (typeof val !== 'number' || !Number.isFinite(val))) {
+      throw new VaultCorruptedError(
+        `${sheetLabel}: column ${idx + 1} has invalid numeric field "${field}".`
+      );
+    }
+  }
+
+  let validation = fallback.validation;
+  if (obj.validation !== undefined) {
+    if (!isPlainRecord(obj.validation)) {
+      throw new VaultCorruptedError(
+        `${sheetLabel}: column ${idx + 1} has malformed validation rules.`
+      );
+    }
+    const rawValidation = obj.validation as Partial<NonNullable<ColumnConfig['validation']>>;
+    if (
+      rawValidation.allowedKeywords !== undefined &&
+      !Array.isArray(rawValidation.allowedKeywords)
+    ) {
+      throw new VaultCorruptedError(
+        `${sheetLabel}: column ${idx + 1} has invalid allowedKeywords.`
+      );
+    }
+    validation = {
+      enabled: Boolean(rawValidation.enabled),
+      min: typeof rawValidation.min === 'string' ? rawValidation.min : '',
+      max: typeof rawValidation.max === 'string' ? rawValidation.max : '',
+      integerOnly: Boolean(rawValidation.integerOnly),
+      blockInvalidAdvance:
+        typeof rawValidation.blockInvalidAdvance === 'boolean'
+          ? rawValidation.blockInvalidAdvance
+          : true,
+      allowedKeywords: Array.isArray(rawValidation.allowedKeywords)
+        ? rawValidation.allowedKeywords.map((k) => String(k ?? '').trim()).filter(Boolean)
+        : [],
+    };
+  }
 
   return {
     id: typeof obj.id === 'string' && obj.id ? obj.id : fallback.id,
@@ -173,34 +229,69 @@ function sanitizeColumn(raw: unknown, idx: number): ColumnConfig {
   };
 }
 
-export function sanitizeSession(raw: unknown): SheetSession {
-  const fallback = createInitialSession();
-  if (!raw || typeof raw !== 'object') {
-    return fallback;
+export interface SessionValidationOptions {
+  allowLegacyDefaults?: boolean;
+}
+
+export function sanitizeSession(
+  raw: unknown,
+  options: SessionValidationOptions = {},
+  sheetIndex = 0
+): SheetSession {
+  const sheetLabel = `Sheet ${sheetIndex + 1}`;
+  if (!isPlainRecord(raw)) {
+    throw new VaultCorruptedError(`${sheetLabel} is not a valid sheet object.`);
   }
 
   const obj = raw as Partial<SheetSession>;
-  const rawCfg = (obj.config ?? {}) as Partial<SheetConfig>;
-  // Preserve all imported/configured columns without arbitrary truncation
-  const rawCols = Array.isArray(rawCfg.columns) ? rawCfg.columns : [];
-  const columns =
-    rawCols.length > 0 ? rawCols.map((c, idx) => sanitizeColumn(c, idx)) : fallback.config.columns;
+  if (!isPlainRecord(obj.config)) {
+    throw new VaultCorruptedError(`${sheetLabel} is missing its configuration.`);
+  }
+  const rawCfg = obj.config as Partial<SheetConfig>;
+
+  if (!Array.isArray(rawCfg.columns) || rawCfg.columns.length === 0) {
+    throw new VaultCorruptedError(`${sheetLabel} has no columns configured.`);
+  }
+  const allowMissingMode = Boolean(options.allowLegacyDefaults);
+  const columns = rawCfg.columns.map((c, idx) =>
+    validateAndMigrateColumn(c, idx, sheetLabel, allowMissingMode)
+  );
+
+  if (!Array.isArray(obj.rows) || obj.rows.length === 0) {
+    throw new VaultCorruptedError(`${sheetLabel} has invalid or missing rows.`);
+  }
 
   const colCount = columns.length;
-  const rawRows = Array.isArray(obj.rows) ? obj.rows : [];
-  const normalizedRows: string[][] =
-    rawRows.length > 0
-      ? rawRows.map((row) =>
-          Array.isArray(row)
-            ? Array.from({ length: colCount }, (_, c) => String(row[c] ?? ''))
-            : Array.from({ length: colCount }, () => '')
-        )
-      : [Array.from({ length: colCount }, () => '')];
+  const normalizedRows: string[][] = obj.rows.map((row, rIdx) => {
+    if (!Array.isArray(row)) {
+      throw new VaultCorruptedError(`${sheetLabel}: row ${rIdx + 1} is not a valid cell array.`);
+    }
+    return Array.from({ length: colCount }, (_, cIdx) => {
+      const cell = row[cIdx];
+      if (cell === undefined || cell === null) return '';
+      if (typeof cell === 'object') {
+        throw new VaultCorruptedError(
+          `${sheetLabel}: row ${rIdx + 1}, column ${cIdx + 1} contains invalid nested data.`
+        );
+      }
+      return String(cell);
+    });
+  });
+
+  if (rawCfg.customRowHeaders !== undefined && !Array.isArray(rawCfg.customRowHeaders)) {
+    throw new VaultCorruptedError(`${sheetLabel} has invalid customRowHeaders.`);
+  }
+  if (obj.rowHeaders !== undefined && !Array.isArray(obj.rowHeaders)) {
+    throw new VaultCorruptedError(`${sheetLabel} has invalid rowHeaders.`);
+  }
 
   const rowCount = normalizedRows.length;
   const config: SheetConfig = {
-    id: typeof rawCfg.id === 'string' && rawCfg.id ? rawCfg.id : makeId(),
-    name: typeof rawCfg.name === 'string' && rawCfg.name.trim() ? rawCfg.name : 'Exam Script Batch',
+    id: typeof rawCfg.id === 'string' && rawCfg.id.trim() ? rawCfg.id : makeId(),
+    name:
+      typeof rawCfg.name === 'string' && rawCfg.name.trim()
+        ? rawCfg.name
+        : `Exam Script Batch ${sheetIndex + 1}`,
     columns,
     initialRowCount:
       typeof rawCfg.initialRowCount === 'number' && Number.isFinite(rawCfg.initialRowCount)
@@ -221,7 +312,11 @@ export function sanitizeSession(raw: unknown): SheetSession {
   const rawRowHeaders = Array.isArray(obj.rowHeaders) ? obj.rowHeaders : [];
   const rowHeaders = Array.from({ length: rowCount }, (_, r) => {
     const h = rawRowHeaders[r];
-    return typeof h === 'string' && h.trim() !== '' ? h : generatedHeaders[r];
+    if (h !== undefined && typeof h !== 'string' && typeof h !== 'number') {
+      throw new VaultCorruptedError(`${sheetLabel}: row header ${r + 1} is invalid.`);
+    }
+    const str = h === undefined ? '' : String(h);
+    return str.trim() !== '' ? str : generatedHeaders[r];
   });
 
   const activeRow =
@@ -251,16 +346,32 @@ export function sanitizeSession(raw: unknown): SheetSession {
   };
 }
 
-export function sanitizeWorkspacePayload(raw: unknown): DecryptedWorkspacePayload {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new VaultCorruptedError('Decrypted workspace payload is not an object.');
+export function sanitizeWorkspacePayload(
+  raw: unknown,
+  options: SessionValidationOptions = {}
+): DecryptedWorkspacePayload {
+  if (!isPlainRecord(raw)) {
+    throw new VaultCorruptedError('Workspace payload is not a valid object.');
   }
   const obj = raw as Partial<DecryptedWorkspacePayload>;
+
+  if (obj.v !== undefined && obj.v !== 1) {
+    throw new VaultCorruptedError(
+      `Unsupported workspace payload version "${String(obj.v)}".`
+    );
+  }
   if (!Array.isArray(obj.sessions) || obj.sessions.length === 0) {
-    throw new VaultCorruptedError('Decrypted workspace contains no valid sheets.');
+    throw new VaultCorruptedError('Workspace contains no valid sheets.');
   }
 
-  const sessions = obj.sessions.map((s) => sanitizeSession(s));
+  if (obj.echoSettings !== undefined && !isPlainRecord(obj.echoSettings)) {
+    throw new VaultCorruptedError('Workspace Echo Check settings are malformed.');
+  }
+  if (obj.securitySettings !== undefined && !isPlainRecord(obj.securitySettings)) {
+    throw new VaultCorruptedError('Workspace security settings are malformed.');
+  }
+
+  const sessions = obj.sessions.map((s, idx) => sanitizeSession(s, options, idx));
   const activeId =
     typeof obj.activeId === 'string' && sessions.some((s) => s.config.id === obj.activeId)
       ? obj.activeId
@@ -282,7 +393,7 @@ export function parseDecryptedWorkspacePayload(plaintextJson: string): Decrypted
   } catch {
     throw new VaultCorruptedError('Decrypted workspace JSON could not be parsed.');
   }
-  return sanitizeWorkspacePayload(parsed);
+  return sanitizeWorkspacePayload(parsed, { allowLegacyDefaults: true });
 }
 
 export function readAndValidateSlotEnvelope(
@@ -303,9 +414,12 @@ export function readAndValidateSlotEnvelope(
 function isUntouchedDefaultLegacy(rawSessions: unknown): boolean {
   if (!Array.isArray(rawSessions) || rawSessions.length !== 1) return false;
   const first = rawSessions[0] as Partial<SheetSession> | undefined;
-  if (!first || first.setupCompleted) return false;
-  const cols = first.config?.columns ?? [];
-  const rows = first.rows ?? [];
+  if (!isPlainRecord(first) || !isPlainRecord(first.config)) return false;
+  if (first.setupCompleted) return false;
+  if (!Array.isArray(first.config.columns) || first.config.columns.length === 0) return false;
+  if (!Array.isArray(first.rows)) return false;
+  const cols = first.config.columns as Array<Partial<ColumnConfig>>;
+  const rows = first.rows;
   const hasAnyEntered = rows.some(
     (row) =>
       Array.isArray(row) &&
@@ -315,6 +429,16 @@ function isUntouchedDefaultLegacy(rawSessions: unknown): boolean {
       })
   );
   return !hasAnyEntered;
+}
+
+function extractLegacySessionsArray(parsed: unknown): unknown[] | null {
+  if (Array.isArray(parsed)) {
+    return parsed;
+  }
+  if (isPlainRecord(parsed) && Array.isArray(parsed.sessions)) {
+    return parsed.sessions;
+  }
+  return null;
 }
 
 function removeAndVerifyKeys(
@@ -437,19 +561,51 @@ export function inspectStoredWorkspace(
   // Check for pre-encryption legacy localStorage data
   try {
     const legacyRaw = storage.getItem(LEGACY_SESSIONS_KEY);
-    if (legacyRaw) {
+    if (legacyRaw !== null) {
+      if (legacyRaw.trim() === '') {
+        return {
+          status: 'corrupted',
+          envelope: null,
+          corruptedReason: 'Legacy saved workspace entry is empty or incomplete.',
+        };
+      }
+
       const parsed = JSON.parse(legacyRaw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        if (isUntouchedDefaultLegacy(parsed)) {
+      const legacyArray = extractLegacySessionsArray(parsed);
+
+      if (legacyArray && legacyArray.length > 0) {
+        if (Array.isArray(parsed) && isUntouchedDefaultLegacy(parsed)) {
           const clean = clearLegacyPlaintextStorage(storage);
           if (!clean.ok) {
             return { status: 'legacy_migration', envelope: null };
           }
           return { status: 'none', envelope: null };
         }
-        return { status: 'legacy_migration', envelope: null };
+        // Validate structure before offering legacy migration; preserve storage if corrupted
+        try {
+          legacyArray.forEach((s, idx) =>
+            sanitizeSession(s, { allowLegacyDefaults: true }, idx)
+          );
+          return { status: 'legacy_migration', envelope: null };
+        } catch (err) {
+          return {
+            status: 'corrupted',
+            envelope: null,
+            corruptedReason:
+              err instanceof Error
+                ? `Saved legacy workspace is structurally invalid: ${err.message}`
+                : 'Saved legacy workspace data is invalid and was left untouched.',
+          };
+        }
       }
-      clearLegacyPlaintextStorage(storage);
+
+      // Non-empty unrecognized legacy payload: DO NOT clear or overwrite silently
+      return {
+        status: 'corrupted',
+        envelope: null,
+        corruptedReason:
+          'Saved legacy workspace data has an unrecognized or incomplete structure and was preserved untouched.',
+      };
     }
   } catch {
     return {
@@ -473,19 +629,25 @@ export function readAndValidateLegacyWorkspace(
     throw new VaultCorruptedError('Legacy workspace data is no longer present.');
   }
 
-  let parsedSessions: unknown;
+  let parsed: unknown;
   try {
-    parsedSessions = JSON.parse(rawSessionsStr);
+    parsed = JSON.parse(rawSessionsStr);
   } catch {
     throw new VaultCorruptedError('Legacy workspace JSON is invalid.');
   }
 
-  if (!Array.isArray(parsedSessions) || parsedSessions.length === 0) {
+  const rawSessions = extractLegacySessionsArray(parsed);
+  if (!rawSessions || rawSessions.length === 0) {
     throw new VaultCorruptedError('Legacy workspace contains no sheets.');
   }
 
-  const sessions = parsedSessions.map((s) => sanitizeSession(s));
-  const savedActiveId = storage.getItem(LEGACY_ACTIVE_ID_KEY);
+  const sessions = rawSessions.map((s, idx) =>
+    sanitizeSession(s, { allowLegacyDefaults: true }, idx)
+  );
+  const objMeta = isPlainRecord(parsed) ? parsed : null;
+  const savedActiveId =
+    storage.getItem(LEGACY_ACTIVE_ID_KEY) ??
+    (objMeta && typeof objMeta.activeId === 'string' ? objMeta.activeId : null);
   const activeId =
     savedActiveId && sessions.some((s) => s.config.id === savedActiveId)
       ? savedActiveId
@@ -496,18 +658,44 @@ export function readAndValidateLegacyWorkspace(
     const rawEcho = storage.getItem(LEGACY_ECHO_KEY);
     if (rawEcho) {
       echoSettings = sanitizeEchoSettings(JSON.parse(rawEcho));
+    } else if (objMeta && objMeta.echoSettings !== undefined) {
+      echoSettings = sanitizeEchoSettings(objMeta.echoSettings);
     }
   } catch {
     echoSettings = { ...DEFAULT_ECHO_SETTINGS };
   }
+
+  const securitySettings =
+    objMeta && objMeta.securitySettings !== undefined
+      ? sanitizeSecuritySettings(objMeta.securitySettings)
+      : { ...DEFAULT_SECURITY_SETTINGS };
 
   return {
     v: 1,
     sessions,
     activeId,
     echoSettings,
-    securitySettings: { ...DEFAULT_SECURITY_SETTINGS },
+    securitySettings,
   };
+}
+
+export function estimateWorkspaceStorageBytes(
+  storage: StorageLike | null = getBrowserStorage()
+): number {
+  if (!storage) return 0;
+  let totalChars = 0;
+  for (const key of ALL_WORKSPACE_STORAGE_KEYS) {
+    try {
+      const val = storage.getItem(key);
+      if (val) {
+        totalChars += key.length + val.length;
+      }
+    } catch {
+      // ignore read failure in estimator
+    }
+  }
+  // JavaScript UTF-16 strings take ~2 bytes per char in browser localStorage quotas
+  return totalChars * 2;
 }
 
 export function writeSlotAndVerify(
