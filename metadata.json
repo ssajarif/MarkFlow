@@ -1,0 +1,6 @@
+{
+  "name": "ScriptEntry",
+  "description": "Fast offline exam script data entry with sequential prefilling, last-digit entry, giant single-row monitor, CSV/XLSX/XLS export, and text-to-speech echo check.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
