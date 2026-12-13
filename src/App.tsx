@@ -67,8 +67,9 @@ import { migrateLegacyWorkspace, rotateVaultPassword } from './utils/vaultLifecy
 interface PendingImportParams {
   fileName: string;
   table: ParsedSheetTable;
-  hasHeaderRow: boolean;
+  headerRowIndex: number | null;
   includeDataRows: boolean;
+  skippedEmptySheets: string[];
 }
 
 export default function App() {
@@ -585,27 +586,18 @@ export default function App() {
           const pending = pendingImportRef.current;
           const {
             session: importedSession,
-            missingHeaderCount,
-            importedRowCount,
+            summaryText,
           } = buildImportedSession(
             pending.fileName,
             pending.table,
-            pending.hasHeaderRow,
-            pending.includeDataRows
+            pending.headerRowIndex,
+            pending.includeDataRows,
+            undefined,
+            pending.skippedEmptySheets
           );
           nextSessions = [importedSession];
           nextActiveId = importedSession.config.id;
-
-          const colWord = importedSession.config.columns.length === 1 ? 'column' : 'columns';
-          const rowPart =
-            importedRowCount > 0
-              ? `${importedRowCount} ${importedRowCount === 1 ? 'entry' : 'entries'} across `
-              : 'template with ';
-          const missingPart =
-            missingHeaderCount > 0
-              ? ` Fill in the ${missingHeaderCount} missing column ${missingHeaderCount === 1 ? 'header' : 'headers'} highlighted below before starting Fast Entry.`
-              : ' Review column headers or modes below, then start Fast Entry.';
-          nextNotice = `Imported ${rowPart}${importedSession.config.columns.length} ${colWord} from ${pending.fileName}.${missingPart}`;
+          nextNotice = summaryText;
         } else {
           const initial = createInitialSession();
           nextSessions = [initial];
@@ -851,14 +843,28 @@ export default function App() {
     return cleanup;
   }, [clearScheduledSave]);
 
-  const activeHasEnteredData =
-    vaultStatus === 'unlocked' &&
-    activeSession.rows.some((row) =>
-      row.some((val, cIdx) => {
-        if (activeSession.config.columns[cIdx]?.mode === 'sequential') return false;
-        return val.trim() !== '';
-      })
-    );
+  const activeEnteredCellCount =
+    vaultStatus === 'unlocked'
+      ? activeSession.rows.reduce((sum, row) => {
+          return (
+            sum +
+            row.reduce((rowSum, val, cIdx) => {
+              if (activeSession.config.columns[cIdx]?.mode === 'sequential') return rowSum;
+              return val.trim() !== '' ? rowSum + 1 : rowSum;
+            }, 0)
+          );
+        }, 0)
+      : 0;
+  const activeHasEnteredData = activeEnteredCellCount > 0;
+  const currentSheetInfo =
+    vaultStatus === 'unlocked'
+      ? {
+          name: activeSession.config.name,
+          columnCount: activeSession.config.columns.length,
+          rowCount: activeSession.rows.length,
+          enteredCellCount: activeEnteredCellCount,
+        }
+      : undefined;
 
   const handleTriggerImport = useCallback(() => {
     if (importInputRef.current) {
@@ -898,23 +904,29 @@ export default function App() {
   const handleConfirmImport = useCallback(
     ({
       table,
+      headerRowIndex,
       hasHeaderRow,
       includeDataRows,
       importAsNewSheet,
     }: {
       table: ParsedSheetTable;
+      headerRowIndex: number | null;
       hasHeaderRow: boolean;
       includeDataRows: boolean;
       importAsNewSheet: boolean;
     }) => {
       if (!importWorkbook) return;
+      const effectiveHeaderChoice =
+        headerRowIndex !== undefined ? headerRowIndex : hasHeaderRow;
+      const skippedEmptySheets = importWorkbook.skippedEmptySheets ?? [];
 
       if (vaultStatus !== 'unlocked') {
         pendingImportRef.current = {
           fileName: importWorkbook.fileName,
           table,
-          hasHeaderRow,
+          headerRowIndex: typeof effectiveHeaderChoice === 'number' ? effectiveHeaderChoice : null,
           includeDataRows,
+          skippedEmptySheets,
         };
         setImportOpen(false);
         setPasswordModalMode('create');
@@ -928,14 +940,14 @@ export default function App() {
 
       const {
         session: importedSession,
-        missingHeaderCount,
-        importedRowCount,
+        summaryText,
       } = buildImportedSession(
         importWorkbook.fileName,
         table,
-        hasHeaderRow,
+        effectiveHeaderChoice,
         includeDataRows,
-        importAsNewSheet ? undefined : activeSession
+        importAsNewSheet ? undefined : activeSession,
+        skippedEmptySheets
       );
 
       if (importAsNewSheet) {
@@ -947,19 +959,7 @@ export default function App() {
         );
       }
 
-      const colWord = importedSession.config.columns.length === 1 ? 'column' : 'columns';
-      const rowPart =
-        importedRowCount > 0
-          ? `${importedRowCount} ${importedRowCount === 1 ? 'entry' : 'entries'} across `
-          : 'template with ';
-      const missingPart =
-        missingHeaderCount > 0
-          ? ` Fill in the ${missingHeaderCount} missing column ${missingHeaderCount === 1 ? 'header' : 'headers'} highlighted below before starting Fast Entry.`
-          : ' Review column headers or modes below, then start Fast Entry.';
-
-      setImportNotice(
-        `Imported ${rowPart}${importedSession.config.columns.length} ${colWord} from ${importWorkbook.fileName}.${missingPart}`
-      );
+      setImportNotice(summaryText);
       setSetupNonce((n) => n + 1);
       setImportOpen(false);
       setMode('setup');
@@ -1229,6 +1229,7 @@ export default function App() {
         workbook={importWorkbook}
         error={importError}
         hasExistingData={activeHasEnteredData}
+        currentSheetInfo={currentSheetInfo}
         onChooseFile={handleTriggerImport}
         onConfirm={handleConfirmImport}
         onClose={() => {
