@@ -4,6 +4,7 @@ import { ParsedImportWorkbook, ParsedSheetTable } from '../utils/importData';
 
 interface ImportModalProps {
   open: boolean;
+  loading?: boolean;
   workbook: ParsedImportWorkbook | null;
   error: string | null;
   hasExistingData: boolean;
@@ -19,6 +20,7 @@ interface ImportModalProps {
 
 export function ImportModal({
   open,
+  loading = false,
   workbook,
   error,
   hasExistingData,
@@ -102,8 +104,20 @@ export function ImportModal({
         </div>
 
         <div className="p-5 sm:p-6 space-y-5 overflow-y-auto">
-          {error ? (
-            <div className="p-4 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-sm text-red-700 dark:text-red-300 space-y-3">
+          {loading ? (
+            <div className="py-10 text-center space-y-2">
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                Reading spreadsheet locally...
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                All parsing runs offline inside your browser. No file leaves this computer.
+              </p>
+            </div>
+          ) : error ? (
+            <div
+              role="alert"
+              className="p-4 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-sm text-red-700 dark:text-red-300 space-y-3"
+            >
               <p>{error}</p>
               <button
                 type="button"

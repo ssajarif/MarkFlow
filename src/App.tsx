@@ -106,6 +106,7 @@ export default function App() {
   const [passwordModalError, setPasswordModalError] = useState<string | null>(null);
 
   const [importOpen, setImportOpen] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
   const [importWorkbook, setImportWorkbook] = useState<ParsedImportWorkbook | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
@@ -141,6 +142,7 @@ export default function App() {
     null
   );
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const importRequestIdRef = useRef(0);
   const lastActivityRef = useRef<number>(Date.now());
 
   const activeSession =
@@ -869,17 +871,25 @@ export default function App() {
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      const reqId = ++importRequestIdRef.current;
       setImportError(null);
+      setImportWorkbook(null);
+      setImportBusy(true);
+      setImportOpen(true);
       try {
         const parsed = await parseImportFile(file);
+        if (importRequestIdRef.current !== reqId) return;
         setImportWorkbook(parsed);
-        setImportOpen(true);
       } catch (err) {
+        if (importRequestIdRef.current !== reqId) return;
         setImportWorkbook(null);
         setImportError(
           err instanceof Error ? err.message : 'Could not read the selected file.'
         );
-        setImportOpen(true);
+      } finally {
+        if (importRequestIdRef.current === reqId) {
+          setImportBusy(false);
+        }
       }
     },
     []
@@ -1215,12 +1225,17 @@ export default function App() {
 
       <ImportModal
         open={importOpen}
+        loading={importBusy}
         workbook={importWorkbook}
         error={importError}
         hasExistingData={activeHasEnteredData}
         onChooseFile={handleTriggerImport}
         onConfirm={handleConfirmImport}
-        onClose={() => setImportOpen(false)}
+        onClose={() => {
+          importRequestIdRef.current++;
+          setImportBusy(false);
+          setImportOpen(false);
+        }}
       />
 
       <PasswordModal
