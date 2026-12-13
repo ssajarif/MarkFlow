@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Minus, Plus, RotateCcw } from 'lucide-react';
+import { ArrowRight, Minus, Plus, RotateCcw, Upload } from 'lucide-react';
 import { ColumnConfig, ColumnMode, ColumnValidation, SheetConfig, SheetSession } from '../types';
 import {
   combineSuffixValue,
@@ -13,9 +13,20 @@ interface SetupViewProps {
   onApplySetup: (nextConfig: SheetConfig, forceRefillSequential: boolean, navigateToEntry?: boolean) => void;
   onResetAllData: () => void;
   registerCommit?: (fn: (() => void) | null) => void;
+  onTriggerImport?: () => void;
+  importNotice?: string | null;
+  onDismissImportNotice?: () => void;
 }
 
-export function SetupView({ session, onApplySetup, onResetAllData, registerCommit }: SetupViewProps) {
+export function SetupView({
+  session,
+  onApplySetup,
+  onResetAllData,
+  registerCommit,
+  onTriggerImport,
+  importNotice,
+  onDismissImportNotice,
+}: SetupViewProps) {
   const [config, setConfig] = useState<SheetConfig>(() => structuredClone(session.config));
   const [colCountText, setColCountText] = useState<string>(() => String(session.config.columns.length));
   const [customHeadersText, setCustomHeadersText] = useState<string>(() =>
@@ -23,6 +34,22 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
   );
   const [forceRefill, setForceRefill] = useState<boolean>(!session.setupCompleted);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [keywordDrafts, setKeywordDrafts] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    session.config.columns.forEach((col) => {
+      if (col.validation?.allowedKeywords?.length) {
+        map[col.id] = col.validation.allowedKeywords.join(', ');
+      }
+    });
+    return map;
+  });
+
+  function parseKeywords(raw: string): string[] {
+    return raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  }
 
   const hasEnteredScores = session.rows.some((row, rIdx) =>
     row.some((val, cIdx) => {
@@ -32,7 +59,7 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
   );
 
   function setColumnCount(nextCount: number) {
-    const clamped = Math.max(1, Math.min(16, nextCount));
+    const clamped = Math.max(1, Math.min(32, nextCount));
     setColCountText(String(clamped));
     setConfig((prev) => {
       if (clamped === prev.columns.length) return prev;
@@ -64,10 +91,10 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
             id: makeId(),
             header: 'Student ID',
             mode: 'sequential',
-            seqPrefix: '',
-            seqStart: 2026001,
+            seqPrefix: '2106',
+            seqStart: 1,
             seqStep: 1,
-            seqPadLength: 0,
+            seqPadLength: 3,
           }),
           createDefaultColumn(1, { id: makeId(), header: 'Score', mode: 'standard' }),
         ],
@@ -83,10 +110,10 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
             id: makeId(),
             header: 'Student ID',
             mode: 'sequential',
-            seqPrefix: '',
-            seqStart: 2026001,
+            seqPrefix: '2106',
+            seqStart: 1,
             seqStep: 1,
-            seqPadLength: 0,
+            seqPadLength: 3,
           }),
           createDefaultColumn(1, { id: makeId(), header: 'Q1', mode: 'standard' }),
           createDefaultColumn(2, { id: makeId(), header: 'Q2', mode: 'standard' }),
@@ -171,29 +198,57 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
         </button>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => applyPreset('id-score')}
-          className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-        >
-          Preset: ID + Score
-        </button>
-        <button
-          type="button"
-          onClick={() => applyPreset('seq-multi')}
-          className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-        >
-          Preset: ID + Q1–Q4
-        </button>
-        <button
-          type="button"
-          onClick={() => applyPreset('suffix-score')}
-          className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-        >
-          Preset: Last-Digits ID
-        </button>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => applyPreset('id-score')}
+            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+          >
+            Preset: ID + Score
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('seq-multi')}
+            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+          >
+            Preset: ID + Q1–Q4
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('suffix-score')}
+            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+          >
+            Preset: Last-Digits ID
+          </button>
+        </div>
+
+        {onTriggerImport && (
+          <button
+            type="button"
+            onClick={onTriggerImport}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100/80 dark:hover:bg-blue-900/50 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Import CSV / Excel</span>
+          </button>
+        )}
       </div>
+
+      {importNotice && (
+        <div className="mt-4 p-3.5 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/30 flex items-center justify-between gap-3 text-xs text-blue-800 dark:text-blue-200">
+          <span>{importNotice}</span>
+          {onDismissImportNotice && (
+            <button
+              type="button"
+              onClick={onDismissImportNotice}
+              className="underline hover:no-underline shrink-0 font-medium"
+            >
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-10">
         {/* Batch Name & Column Count */}
@@ -235,7 +290,7 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
                 id="column-count"
                 type="number"
                 min={1}
-                max={16}
+                max={32}
                 value={colCountText}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -276,15 +331,26 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
               <div key={col.id} className="p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
                   <div className="sm:col-span-5">
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                      Column {idx + 1} Header
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Column {idx + 1} Header
+                      </label>
+                      {col.header.trim() === '' && (
+                        <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                          Header missing
+                        </span>
+                      )}
+                    </div>
                     <input
                       type="text"
                       value={col.header}
                       onChange={(e) => updateColumn(idx, { header: e.target.value })}
-                      placeholder={`Column ${idx + 1}`}
-                      className="w-full px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      placeholder={`Enter header for Column ${idx + 1}`}
+                      className={`w-full px-3 py-2 text-sm font-medium rounded-lg border bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+                        col.header.trim() === ''
+                          ? 'border-amber-400 dark:border-amber-500 ring-1 ring-amber-400/50'
+                          : 'border-slate-300 dark:border-slate-700'
+                      }`}
                     />
                   </div>
 
@@ -327,7 +393,7 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
                         type="text"
                         value={col.seqPrefix}
                         onChange={(e) => updateColumn(idx, { seqPrefix: e.target.value })}
-                        placeholder="e.g. STU-"
+                        placeholder="None"
                         className="w-full px-2.5 py-1.5 text-xs font-mono rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
                       />
                     </div>
@@ -456,6 +522,7 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
                           max: '',
                           integerOnly: false,
                           blockInvalidAdvance: true,
+                          allowedKeywords: [],
                         };
                         updateColumn(idx, {
                           validation: { ...current, enabled: e.target.checked },
@@ -467,70 +534,115 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
                   </label>
 
                   {col.validation?.enabled && (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
-                      <div>
-                        <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
-                          Min Value (optional)
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+                        <div>
+                          <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+                            Min Value (optional)
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            value={col.validation.min}
+                            onChange={(e) =>
+                              updateColumn(idx, {
+                                validation: { ...col.validation!, min: e.target.value },
+                              })
+                            }
+                            placeholder="e.g. 0 or 1"
+                            className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+                            Max Value (optional)
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            value={col.validation.max}
+                            onChange={(e) =>
+                              updateColumn(idx, {
+                                validation: { ...col.validation!, max: e.target.value },
+                              })
+                            }
+                            placeholder="e.g. 20 or 120"
+                            className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                          />
+                        </div>
+                        <label className="inline-flex items-center gap-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={col.validation.integerOnly}
+                            onChange={(e) =>
+                              updateColumn(idx, {
+                                validation: { ...col.validation!, integerOnly: e.target.checked },
+                              })
+                            }
+                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                          />
+                          <span>Whole numbers</span>
                         </label>
-                        <input
-                          type="number"
-                          step="any"
-                          value={col.validation.min}
-                          onChange={(e) =>
-                            updateColumn(idx, {
-                              validation: { ...col.validation!, min: e.target.value },
-                            })
-                          }
-                          placeholder="e.g. 0 or 1"
-                          className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
-                          Max Value (optional)
+                        <label className="inline-flex items-center gap-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={col.validation.blockInvalidAdvance}
+                            onChange={(e) =>
+                              updateColumn(idx, {
+                                validation: {
+                                  ...col.validation!,
+                                  blockInvalidAdvance: e.target.checked,
+                                },
+                              })
+                            }
+                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                          />
+                          <span>Block Enter if invalid</span>
                         </label>
-                        <input
-                          type="number"
-                          step="any"
-                          value={col.validation.max}
-                          onChange={(e) =>
-                            updateColumn(idx, {
-                              validation: { ...col.validation!, max: e.target.value },
-                            })
-                          }
-                          placeholder="e.g. 20 or 120"
-                          className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                        />
                       </div>
-                      <label className="inline-flex items-center gap-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                          <label className="block text-xs text-slate-500 dark:text-slate-400">
+                            Allowed Text Keywords (comma-separated, optional)
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const defaults = ['Absent', 'Cancelled', 'Expelled'];
+                              setKeywordDrafts((prev) => ({
+                                ...prev,
+                                [col.id]: defaults.join(', '),
+                              }));
+                              updateColumn(idx, {
+                                validation: { ...col.validation!, allowedKeywords: defaults },
+                              });
+                            }}
+                            className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline"
+                          >
+                            + Absent, Cancelled, Expelled
+                          </button>
+                        </div>
                         <input
-                          type="checkbox"
-                          checked={col.validation.integerOnly}
-                          onChange={(e) =>
-                            updateColumn(idx, {
-                              validation: { ...col.validation!, integerOnly: e.target.checked },
-                            })
+                          type="text"
+                          value={
+                            keywordDrafts[col.id] ??
+                            (col.validation.allowedKeywords?.join(', ') ?? '')
                           }
-                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-                        />
-                        <span>Whole numbers</span>
-                      </label>
-                      <label className="inline-flex items-center gap-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={col.validation.blockInvalidAdvance}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setKeywordDrafts((prev) => ({ ...prev, [col.id]: raw }));
                             updateColumn(idx, {
                               validation: {
                                 ...col.validation!,
-                                blockInvalidAdvance: e.target.checked,
+                                allowedKeywords: parseKeywords(raw),
                               },
-                            })
-                          }
-                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                            });
+                          }}
+                          placeholder="e.g. Absent, Cancelled, Expelled"
+                          className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
                         />
-                        <span>Block Enter if invalid</span>
-                      </label>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -584,7 +696,7 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
-                    Auto Numbered (Script 1, 2...)
+                    Auto Numbered (SL No. 1, 2...)
                   </button>
                   <button
                     type="button"
@@ -614,7 +726,7 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
                   type="text"
                   value={config.rowHeaderPrefix}
                   onChange={(e) => setConfig({ ...config, rowHeaderPrefix: e.target.value })}
-                  placeholder="Script"
+                  placeholder="SL No."
                   className="w-full sm:w-64 px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
@@ -631,7 +743,7 @@ export function SetupView({ session, onApplySetup, onResetAllData, registerCommi
                   rows={4}
                   value={customHeadersText}
                   onChange={(e) => setCustomHeadersText(e.target.value)}
-                  placeholder={'2026001 - Alice\n2026002 - Bob\n2026003 - Carol'}
+                  placeholder={'2106001 - Alice\n2106002 - Bob\n2106003 - Carol'}
                   className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>

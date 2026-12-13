@@ -6,6 +6,7 @@ export interface ColumnValidation {
   max: string; // empty string means no max bound
   integerOnly: boolean;
   blockInvalidAdvance: boolean;
+  allowedKeywords?: string[];
 }
 
 export interface ColumnConfig {

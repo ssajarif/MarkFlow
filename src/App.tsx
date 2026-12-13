@@ -2,12 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DoneModal } from './components/DoneModal';
 import { EchoCheckMonitor } from './components/EchoCheckMonitor';
 import { FastEntryMonitor } from './components/FastEntryMonitor';
+import { ImportModal } from './components/ImportModal';
 import { SetupView } from './components/SetupView';
 import { SheetGridView } from './components/SheetGridView';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { TopBar } from './components/TopBar';
 import { AppMode, EchoSettings, SheetConfig, SheetSession, ThemeMode } from './types';
 import { exportSessionToCSV } from './utils/exportData';
+import {
+  buildImportedSession,
+  ParsedImportWorkbook,
+  ParsedSheetTable,
+  parseImportFile,
+} from './utils/importData';
 import {
   applyConfigToSession,
   createInitialSession,
@@ -42,9 +49,15 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const [erasedNotice, setErasedNotice] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importWorkbook, setImportWorkbook] = useState<ParsedImportWorkbook | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [setupNonce, setSetupNonce] = useState(0);
 
   const skipSaveRef = useRef(false);
   const setupCommitRef = useRef<(() => void) | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
 
@@ -229,8 +242,97 @@ export default function App() {
     setActiveId(blank.config.id);
     setDoneOpen(false);
     setErasedNotice(true);
+    setImportNotice(null);
     setMode('setup');
   }, [activeSession]);
+
+  const activeHasEnteredData = activeSession.rows.some((row) =>
+    row.some((val, cIdx) => {
+      if (activeSession.config.columns[cIdx]?.mode === 'sequential') return false;
+      return val.trim() !== '';
+    })
+  );
+
+  const handleTriggerImport = useCallback(() => {
+    if (importInputRef.current) {
+      importInputRef.current.value = '';
+      importInputRef.current.click();
+    }
+  }, []);
+
+  const handleImportFileChange = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      setImportError(null);
+      try {
+        const parsed = await parseImportFile(file);
+        setImportWorkbook(parsed);
+        setImportOpen(true);
+      } catch (err) {
+        setImportWorkbook(null);
+        setImportError(
+          err instanceof Error ? err.message : 'Could not read the selected file.'
+        );
+        setImportOpen(true);
+      }
+    },
+    []
+  );
+
+  const handleConfirmImport = useCallback(
+    ({
+      table,
+      hasHeaderRow,
+      includeDataRows,
+      importAsNewSheet,
+    }: {
+      table: ParsedSheetTable;
+      hasHeaderRow: boolean;
+      includeDataRows: boolean;
+      importAsNewSheet: boolean;
+    }) => {
+      if (!importWorkbook) return;
+      skipSaveRef.current = false;
+      setErasedNotice(false);
+
+      const { session: importedSession, missingHeaderCount, importedRowCount } =
+        buildImportedSession(
+          importWorkbook.fileName,
+          table,
+          hasHeaderRow,
+          includeDataRows,
+          importAsNewSheet ? undefined : activeSession
+        );
+
+      if (importAsNewSheet) {
+        setSessions((prev) => [...prev, importedSession]);
+        setActiveId(importedSession.config.id);
+      } else {
+        setSessions((prev) =>
+          prev.map((s) => (s.config.id === activeId ? importedSession : s))
+        );
+      }
+
+      const colWord = importedSession.config.columns.length === 1 ? 'column' : 'columns';
+      const rowPart =
+        importedRowCount > 0
+          ? `${importedRowCount} ${importedRowCount === 1 ? 'entry' : 'entries'} across `
+          : 'template with ';
+      const missingPart =
+        missingHeaderCount > 0
+          ? ` Fill in the ${missingHeaderCount} missing column ${missingHeaderCount === 1 ? 'header' : 'headers'} highlighted below before starting Fast Entry.`
+          : ' Review column headers or modes below, then start Fast Entry.';
+
+      setImportNotice(
+        `Imported ${rowPart}${importedSession.config.columns.length} ${colWord} from ${importWorkbook.fileName}.${missingPart}`
+      );
+      setSetupNonce((n) => n + 1);
+      setImportOpen(false);
+      setMode('setup');
+    },
+    [importWorkbook, activeSession, activeId]
+  );
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -308,11 +410,14 @@ export default function App() {
 
       {mode === 'setup' && (
         <SetupView
-          key={activeSession.config.id}
+          key={`${activeSession.config.id}-${setupNonce}`}
           session={activeSession}
           onApplySetup={handleApplySetup}
           onResetAllData={handleResetAllData}
           registerCommit={registerSetupCommit}
+          onTriggerImport={handleTriggerImport}
+          importNotice={importNotice}
+          onDismissImportNotice={() => setImportNotice(null)}
         />
       )}
 
@@ -350,8 +455,27 @@ export default function App() {
             setMode('entry');
           }}
           onAddRow={handleAddRow}
+          onTriggerImport={handleTriggerImport}
         />
       )}
+
+      <input
+        ref={importInputRef}
+        type="file"
+        accept=".csv,.xlsx,.xls,.tsv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        onChange={handleImportFileChange}
+        className="hidden"
+      />
+
+      <ImportModal
+        open={importOpen}
+        workbook={importWorkbook}
+        error={importError}
+        hasExistingData={activeHasEnteredData}
+        onChooseFile={handleTriggerImport}
+        onConfirm={handleConfirmImport}
+        onClose={() => setImportOpen(false)}
+      />
 
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <DoneModal

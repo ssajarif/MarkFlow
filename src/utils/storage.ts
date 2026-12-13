@@ -26,6 +26,20 @@ export function loadAllSessions(): SheetSession[] {
       saveAllSessions([initial]);
       return [initial];
     }
+    if (
+      parsed.length === 1 &&
+      !parsed[0].setupCompleted &&
+      parsed[0].config.rowHeaderPrefix === 'Script'
+    ) {
+      const hasAnyData = parsed[0].rows.some((row) =>
+        row.some((val, cIdx) => parsed[0].config.columns[cIdx]?.mode !== 'sequential' && val.trim() !== '')
+      );
+      if (!hasAnyData) {
+        const initial = createInitialSession();
+        saveAllSessions([initial]);
+        return [initial];
+      }
+    }
     return parsed;
   } catch {
     return [createInitialSession()];

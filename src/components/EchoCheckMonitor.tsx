@@ -64,7 +64,7 @@ export function EchoCheckMonitor({
   const items: EchoItem[] = useMemo(() => {
     const list: EchoItem[] = [];
     for (let r = 0; r < populatedRowCount; r++) {
-      const rowHeader = rowHeaders[r] ?? `Script ${r + 1}`;
+      const rowHeader = rowHeaders[r] ?? `SL No. ${r + 1}`;
       const rowData = rows[r] ?? [];
 
       config.columns.forEach((col, c) => {

@@ -9,10 +9,10 @@ export function createDefaultColumn(index: number, overrides?: Partial<ColumnCon
     id: makeId(),
     header: index === 0 ? 'Student ID' : `Q${index}`,
     mode: 'standard',
-    seqPrefix: '',
-    seqStart: 2026001,
+    seqPrefix: '2106',
+    seqStart: 1,
     seqStep: 1,
-    seqPadLength: 0,
+    seqPadLength: 3,
     suffixPrefix: '20260',
     suffixDigits: 3,
     suffixZeroPad: true,
@@ -23,6 +23,7 @@ export function createDefaultColumn(index: number, overrides?: Partial<ColumnCon
       max: '',
       integerOnly: false,
       blockInvalidAdvance: true,
+      allowedKeywords: [],
     },
     ...overrides,
   };
@@ -48,9 +49,22 @@ export function validateCellValue(col: ColumnConfig, rawInput: string): Validati
     return { valid: true, message: null };
   }
 
+  const keywords = (rule.allowedKeywords ?? [])
+    .map((kw) => kw.trim())
+    .filter((kw) => kw.length > 0);
+  if (keywords.some((kw) => kw.toLowerCase() === valueToCheck.toLowerCase())) {
+    return { valid: true, message: null };
+  }
+
   const num = Number(valueToCheck);
   if (!Number.isFinite(num) || !/^-?\d+(\.\d+)?$/.test(valueToCheck)) {
-    return { valid: false, message: 'Must be a valid number' };
+    return {
+      valid: false,
+      message:
+        keywords.length > 0
+          ? `Must be a number or: ${keywords.join(', ')}`
+          : 'Must be a valid number',
+    };
   }
 
   if (rule.integerOnly && !Number.isInteger(num)) {
@@ -85,10 +99,12 @@ export function generateSequentialValue(col: ColumnConfig, rowIndex: number): st
 export function combineSuffixValue(col: ColumnConfig, rawSuffix: string): string {
   const trimmed = rawSuffix.trim();
   if (!trimmed) return '';
+  const maxDigits = Math.max(1, col.suffixDigits || 1);
+  const clipped = trimmed.slice(-maxDigits);
   const digitsPart =
-    col.suffixZeroPad && col.suffixDigits > 0 && /^\d+$/.test(trimmed)
-      ? trimmed.padStart(col.suffixDigits, '0')
-      : trimmed;
+    col.suffixZeroPad && col.suffixDigits > 0 && /^\d+$/.test(clipped)
+      ? clipped.padStart(col.suffixDigits, '0')
+      : clipped;
   return `${col.suffixPrefix ?? ''}${digitsPart}`;
 }
 
@@ -101,12 +117,31 @@ export function extractSuffixPart(col: ColumnConfig, fullValue: string): string 
   return fullValue;
 }
 
+export function extractRawSuffixInput(col: ColumnConfig, fullValue: string): string {
+  const part = extractSuffixPart(col, fullValue);
+  if (!part) return '';
+  const maxDigits = Math.max(1, col.suffixDigits || 1);
+  const stripped =
+    col.suffixZeroPad && /^\d+$/.test(part) ? part.replace(/^0+(?=\d)/, '') : part;
+  return stripped.slice(-maxDigits);
+}
+
+export function formatSuffixDisplay(col: ColumnConfig, rawSuffix: string): string {
+  if (!rawSuffix) return '';
+  const maxDigits = Math.max(1, col.suffixDigits || 1);
+  const clipped = rawSuffix.slice(-maxDigits);
+  if (col.suffixZeroPad && col.suffixDigits > 0 && /^\d+$/.test(clipped)) {
+    return clipped.padStart(col.suffixDigits, '0');
+  }
+  return clipped;
+}
+
 export function generateRowHeader(config: SheetConfig, rowIndex: number): string {
   if (config.rowHeaderMode === 'custom') {
     const custom = config.customRowHeaders[rowIndex]?.trim();
     if (custom) return custom;
   }
-  const prefix = config.rowHeaderPrefix?.trim() || 'Script';
+  const prefix = config.rowHeaderPrefix?.trim() || 'SL No.';
   return `${prefix} ${rowIndex + 1}`;
 }
 
@@ -148,9 +183,12 @@ export function applyConfigToSession(
 
   for (let r = 0; r < targetRowCount; r++) {
     const oldRow = prevSession.rows[r] ?? [];
-    const newRow = nextConfig.columns.map((col, cIdx) => {
+    const newRow = nextConfig.columns.map((col) => {
       const prevColIdx = prevSession.config.columns.findIndex((c) => c.id === col.id);
-      const prevVal = prevColIdx >= 0 ? oldRow[prevColIdx] ?? '' : oldRow[cIdx] ?? '';
+      const prevCol = prevColIdx >= 0 ? prevSession.config.columns[prevColIdx] : undefined;
+      const rawPrevVal = prevColIdx >= 0 ? oldRow[prevColIdx] ?? '' : '';
+      const prevVal =
+        prevCol?.mode === 'sequential' && col.mode !== 'sequential' ? '' : rawPrevVal;
       if (col.mode === 'sequential') {
         if (forceRefillSequential || prevVal === '') {
           return generateSequentialValue(col, r);
@@ -200,18 +238,18 @@ export function createInitialSession(): SheetSession {
       createDefaultColumn(0, {
         header: 'Student ID',
         mode: 'sequential',
-        seqPrefix: '',
-        seqStart: 2026001,
+        seqPrefix: '2106',
+        seqStart: 1,
         seqStep: 1,
-        seqPadLength: 0,
+        seqPadLength: 3,
       }),
       createDefaultColumn(1, { header: 'Part A', mode: 'standard' }),
       createDefaultColumn(2, { header: 'Part B', mode: 'standard' }),
       createDefaultColumn(3, { header: 'Total', mode: 'standard' }),
     ],
-    initialRowCount: 30,
+    initialRowCount: 1,
     rowHeaderMode: 'auto',
-    rowHeaderPrefix: 'Script',
+    rowHeaderPrefix: 'SL No.',
     customRowHeaders: [],
     includeRowHeaderInExport: false,
     skipSequentialInEntry: true,

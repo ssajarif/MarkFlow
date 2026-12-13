@@ -41,7 +41,7 @@ export function buildExportMatrix(session: SheetSession, onlyEnteredRows = true)
     const rowData = rows[r] ?? [];
     const cells = config.columns.map((_, c) => rowData[c] ?? '');
     if (config.includeRowHeaderInExport) {
-      cells.unshift(rowHeaders[r] ?? `Script ${r + 1}`);
+      cells.unshift(rowHeaders[r] ?? `SL No. ${r + 1}`);
     }
     matrix.push(cells);
   }
