@@ -11,6 +11,8 @@ import {
   formatSuffixDisplay,
   generateSequentialValue,
   isSheetExportCurrent,
+  moveColumnInList,
+  planPresetApplication,
   recordExportedRevisions,
   resetSessionEnteredData,
   setSessionCursor,
@@ -97,6 +99,119 @@ describe('seqAndSuffix utilities', () => {
     expect(updated.rows[0]).toEqual(['2106001', '15', '40']);
     expect(updated.setupCompleted).toBe(true);
     expect(updated.revision).toBe(1);
+  });
+
+  it('preserves values on mode changes (including sequential -> standard and standard -> sequential without forceRefill)', () => {
+    const session = createInitialSession();
+    session.rows = [
+      ['2106001', '88', '', ''],
+      ['CUSTOM-ID', '', '75', ''],
+    ];
+    session.config.initialRowCount = 2;
+
+    expect(columnHasEnteredData(session, 0)).toBe(true); // has CUSTOM-ID
+
+    // Switching sequential -> standard preserves existing values
+    const seqToStandard = applyConfigToSession(
+      session,
+      {
+        ...session.config,
+        columns: session.config.columns.map((c, idx) =>
+          idx === 0 ? { ...c, mode: 'standard' } : c
+        ),
+      },
+      false
+    );
+    expect(seqToStandard.rows[0][0]).toBe('2106001');
+    expect(seqToStandard.rows[1][0]).toBe('CUSTOM-ID');
+
+    // Switching standard -> sequential preserves existing non-empty values and only fills blanks
+    const standardToSeq = applyConfigToSession(
+      seqToStandard,
+      {
+        ...seqToStandard.config,
+        columns: seqToStandard.config.columns.map((c, idx) =>
+          idx === 1 ? { ...c, mode: 'sequential', seqPrefix: 'S', seqStart: 10, seqPadLength: 2 } : c
+        ),
+      },
+      false
+    );
+    expect(standardToSeq.rows[0][1]).toBe('88');
+    expect(standardToSeq.rows[1][1]).toBe('S11');
+
+    // Only forceRefillSequential === true overwrites existing values
+    const forced = applyConfigToSession(
+      standardToSeq,
+      standardToSeq.config,
+      true
+    );
+    expect(forced.rows[0][1]).toBe('S10');
+  });
+
+  it('moves values and configuration together when columns are reordered and keeps data when columns are added', () => {
+    const session = createInitialSession();
+    session.rows = [['2106001', '15', '25', '40']];
+    const reorderedCols = moveColumnInList(session.config.columns, 1, 3);
+    const withAddedCol = [...reorderedCols, createDefaultColumn(4, { header: 'Remarks' })];
+
+    const updated = applyConfigToSession(
+      session,
+      { ...session.config, columns: withAddedCol },
+      false
+    );
+
+    expect(updated.config.columns.map((c) => c.header)).toEqual([
+      'Student ID',
+      'Part B',
+      'Total',
+      'Part A',
+      'Remarks',
+    ]);
+    expect(updated.rows[0]).toEqual(['2106001', '25', '40', '15', '']);
+  });
+
+  it('plans presets safely: skips confirmation on empty sheets, maps compatible headers, and flags conflicts', () => {
+    const emptySession = createInitialSession();
+    for (const preset of ['id-score', 'seq-multi', 'suffix-score'] as const) {
+      const plan = planPresetApplication(emptySession.config, emptySession, preset);
+      expect(plan.requiresConfirmation).toBe(false);
+    }
+
+    // Compatible populated sheet: Roll No (standard) + Score (standard) -> id-score
+    const compatible = createInitialSession();
+    const idCol = createDefaultColumn(0, { header: 'Roll No', mode: 'standard' });
+    const scoreCol = createDefaultColumn(1, { header: 'Score', mode: 'standard' });
+    compatible.config.columns = [idCol, scoreCol];
+    compatible.rows = [['00123', '92']];
+    compatible.setupCompleted = true;
+
+    const compatPlan = planPresetApplication(compatible.config, compatible, 'id-score');
+    expect(compatPlan.requiresConfirmation).toBe(true);
+    expect(compatPlan.dropped).toHaveLength(0);
+    expect(compatPlan.defaultForceRefill).toBe(false);
+    expect(compatPlan.nextColumns[0].id).toBe(idCol.id);
+    expect(compatPlan.nextColumns[1].id).toBe(scoreCol.id);
+
+    const applied = applyConfigToSession(
+      compatible,
+      { ...compatible.config, columns: compatPlan.nextColumns },
+      compatPlan.defaultForceRefill
+    );
+    expect(applied.rows[0]).toEqual(['00123', '92']);
+
+    // Conflicting populated sheet: Maths + Physics -> id-score MUST NOT guess positional mapping
+    const conflicting = createInitialSession();
+    conflicting.config.columns = [
+      createDefaultColumn(0, { header: 'Maths', mode: 'standard' }),
+      createDefaultColumn(1, { header: 'Physics', mode: 'standard' }),
+    ];
+    conflicting.rows = [['90', '85']];
+    conflicting.setupCompleted = true;
+
+    const conflictPlan = planPresetApplication(conflicting.config, conflicting, 'id-score');
+    expect(conflictPlan.requiresConfirmation).toBe(true);
+    expect(conflictPlan.dropped.map((d) => d.header)).toEqual(['Maths', 'Physics']);
+    expect(conflictPlan.preserved).toHaveLength(0);
   });
 
   it('tracks sheet revisions cleanly so edits invalidate exports while cursor navigation does not', () => {
