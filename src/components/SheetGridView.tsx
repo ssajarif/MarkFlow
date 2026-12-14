@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  Calculator,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -13,9 +14,19 @@ import {
   Search,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
-import { SheetSession } from '../types';
-import { validateCellValue } from '../utils/seqAndSuffix';
+import {
+  CalculationOperation,
+  ColumnCalculation,
+  ColumnConfig,
+  SheetSession,
+} from '../types';
+import {
+  createDefaultCalculation,
+  describeCalculationSummary,
+} from '../utils/calculations';
+import { createDefaultColumn, makeId, validateCellValue } from '../utils/seqAndSuffix';
 import {
   describeSheetVerificationWarnings,
   getCellIssueKey,
@@ -31,6 +42,7 @@ interface SheetGridViewProps {
   onUpdateCell: (row: number, col: number, value: string) => void;
   onJumpToEntry: (row: number, col: number) => void;
   onAddRow: (focusNewRow?: boolean) => void;
+  onInsertCalculatedColumn?: (column: ColumnConfig, insertIndex: number) => void;
   onTriggerImport?: () => void;
   onBackupWorkspace?: () => void;
   onTriggerRestoreBackup?: () => void;
@@ -51,6 +63,7 @@ export function SheetGridView({
   onUpdateCell,
   onJumpToEntry,
   onAddRow,
+  onInsertCalculatedColumn,
   onTriggerImport,
   onBackupWorkspace,
   onTriggerRestoreBackup,
@@ -64,7 +77,14 @@ export function SheetGridView({
   const [pendingFocus, setPendingFocus] = useState<{ row: number; col: number } | null>(null);
   const [pendingExport, setPendingExport] = useState<PendingGridExport | null>(null);
 
+  // Compact modal state for inserting a calculated column directly from Full Sheet
+  const [insertCalcOpen, setInsertCalcOpen] = useState(false);
+  const [calcHeader, setCalcHeader] = useState('Calculated Total');
+  const [calcInsertIndex, setCalcInsertIndex] = useState<number>(config.columns.length);
+  const [calcDraft, setCalcDraft] = useState<ColumnCalculation>(() => createDefaultCalculation());
+
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const calcHeaderInputRef = useRef<HTMLInputElement | null>(null);
 
   const summary = useMemo(() => verifySheetSession(session), [session]);
   const warningMessages = useMemo(() => describeSheetVerificationWarnings(summary), [summary]);
@@ -75,6 +95,22 @@ export function SheetGridView({
       setPendingExport(null);
     }
   }, [summary.hasExportWarnings, config.id]);
+
+  // Close insert modal when switching sheets and support Escape key
+  useEffect(() => {
+    setInsertCalcOpen(false);
+  }, [config.id]);
+
+  useEffect(() => {
+    if (!insertCalcOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setInsertCalcOpen(false);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [insertCalcOpen]);
 
   const filteredRowIndices = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -142,7 +178,9 @@ export function SheetGridView({
     if (summary.incompleteRowIndices.length === 0) return;
     const targets = summary.incompleteRowIndices.map((r) => {
       const rowData = rows[r] ?? [];
-      const firstBlankCol = config.columns.findIndex((_, c) => (rowData[c] ?? '').trim() === '');
+      const firstBlankCol = config.columns.findIndex(
+        (col, c) => col.mode !== 'calculated' && (rowData[c] ?? '').trim() === ''
+      );
       return { row: r, col: firstBlankCol >= 0 ? firstBlankCol : 0 };
     });
     stepIssueList(targets, 'next');
@@ -169,6 +207,37 @@ export function SheetGridView({
     } else {
       void onExportExcel(session, action.format);
     }
+  }
+
+  function openInsertCalcModal() {
+    setCalcHeader('Calculated Total');
+    setCalcInsertIndex(config.columns.length);
+    setCalcDraft(createDefaultCalculation());
+    setInsertCalcOpen(true);
+    requestAnimationFrame(() => {
+      calcHeaderInputRef.current?.focus();
+      calcHeaderInputRef.current?.select();
+    });
+  }
+
+  function handleConfirmInsertCalc(e: React.FormEvent) {
+    e.preventDefault();
+    if (!onInsertCalculatedColumn || calcDraft.sourceColIds.length === 0) return;
+    const safeIdx = Math.max(0, Math.min(config.columns.length, calcInsertIndex));
+    const newColumn = createDefaultColumn(safeIdx, {
+      id: makeId(),
+      header: calcHeader.trim() || 'Calculated Total',
+      mode: 'calculated',
+      required: false,
+      isIdentifier: false,
+      calculation: {
+        ...calcDraft,
+        sourceColIds: [...calcDraft.sourceColIds],
+        ...(calcDraft.weights ? { weights: { ...calcDraft.weights } } : {}),
+      },
+    });
+    onInsertCalculatedColumn(newColumn, safeIdx);
+    setInsertCalcOpen(false);
   }
 
   return (
@@ -345,7 +414,9 @@ export function SheetGridView({
       <section
         aria-label="Sheet verification summary"
         className={`rounded-xl border p-3.5 sm:p-4 space-y-3 text-xs ${
-          summary.invalidCells.length > 0 || summary.duplicateGroups.length > 0
+          summary.invalidCells.length > 0 ||
+          summary.calculationErrors.length > 0 ||
+          summary.duplicateGroups.length > 0
             ? 'border-amber-300 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/20'
             : summary.blankRequiredCells.length > 0
               ? 'border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/15'
@@ -458,10 +529,19 @@ export function SheetGridView({
               </span>
             )}
           </span>
+          {summary.calculationErrors.length > 0 && (
+            <span>
+              Calc errors:{' '}
+              <strong className="text-red-700 dark:text-red-400">
+                {summary.calculationErrors.length}
+              </strong>
+            </span>
+          )}
         </div>
 
         {/* Issue navigation controls */}
         {(summary.invalidCells.length > 0 ||
+          summary.calculationErrors.length > 0 ||
           summary.duplicateCells.length > 0 ||
           summary.blankRequiredCells.length > 0 ||
           summary.incompleteRowIndices.length > 0) && (
@@ -483,6 +563,28 @@ export function SheetGridView({
                 >
                   <AlertCircle className="w-3 h-3" />
                   <span>Next Invalid ({summary.invalidCells.length})</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {summary.calculationErrors.length > 0 && (
+              <div className="inline-flex items-center rounded-md border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => stepIssueList(summary.calculationErrors, 'prev')}
+                  aria-label="Previous calculation error"
+                  className="px-1.5 py-1 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 border-r border-red-200 dark:border-red-800"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepIssueList(summary.calculationErrors, 'next')}
+                  className="inline-flex items-center gap-1 px-2 py-1 font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40"
+                >
+                  <AlertCircle className="w-3 h-3" />
+                  <span>Next Calc Error ({summary.calculationErrors.length})</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -585,19 +687,46 @@ export function SheetGridView({
         )}
       </section>
 
-      {/* High-density tabular spreadsheet grid */}
-      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+      <div className="space-y-2">
+        {onInsertCalculatedColumn && (
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={openInsertCalcModal}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Calculator className="w-3.5 h-3.5" />
+              <span>Insert Calculated Column</span>
+            </button>
+          </div>
+        )}
+
+        {/* High-density tabular spreadsheet grid */}
+        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
         <table className="w-full border-collapse text-left">
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-xs font-semibold text-slate-600 dark:text-slate-400">
               <th className="py-2.5 px-3 w-14 text-right tabular-nums">#</th>
               <th className="py-2.5 px-3 whitespace-nowrap">Row Header</th>
               {config.columns.map((col, cIdx) => (
-                <th key={col.id} className="py-2.5 px-3 whitespace-nowrap">
+                <th
+                  key={col.id}
+                  title={
+                    col.mode === 'calculated'
+                      ? describeCalculationSummary(col, config.columns)
+                      : undefined
+                  }
+                  className="py-2.5 px-3 whitespace-nowrap"
+                >
                   <span>{col.header || `Col ${cIdx + 1}`}</span>
-                  {col.required && (
+                  {col.required && col.mode !== 'calculated' && (
                     <span className="ml-1 text-amber-600 dark:text-amber-400" title="Required">
                       *
+                    </span>
+                  )}
+                  {col.mode === 'calculated' && (
+                    <span className="ml-1.5 text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                      Calc
                     </span>
                   )}
                 </th>
@@ -631,11 +760,14 @@ export function SheetGridView({
                     {rowHeaders[rIdx] ?? `SL No. ${rIdx + 1}`}
                   </td>
                   {config.columns.map((col, cIdx) => {
+                    const isCalculated = col.mode === 'calculated';
                     const cellVal = rowData[cIdx] ?? '';
                     const check = cellVal.trim() !== '' ? validateCellValue(col, cellVal) : { valid: true, message: null };
                     const cellKey = getCellIssueKey(rIdx, cIdx);
+                    const calcErr = summary.calculationErrorMap[cellKey];
                     const dupMeta = summary.duplicateCellMap[cellKey];
                     const isBlankRequired =
+                      !isCalculated &&
                       rIdx < summary.activeRowCount &&
                       Boolean(col.required) &&
                       cellVal.trim() === '';
@@ -643,6 +775,10 @@ export function SheetGridView({
                       focusedCell?.row === rIdx && focusedCell?.col === cIdx;
 
                     const tooltipParts: string[] = [];
+                    if (isCalculated) {
+                      tooltipParts.push(describeCalculationSummary(col, config.columns));
+                    }
+                    if (calcErr) tooltipParts.push(calcErr.message);
                     if (!check.valid && check.message) tooltipParts.push(check.message);
                     if (dupMeta) {
                       tooltipParts.push(
@@ -653,35 +789,65 @@ export function SheetGridView({
                       tooltipParts.push('Required value missing');
                     }
 
+                    const hasInvalid = !check.valid || Boolean(calcErr);
+
                     return (
                       <td key={col.id} className="py-1 px-2">
-                        <input
-                          ref={(el) => {
-                            inputRefs.current[cellKey] = el;
-                          }}
-                          type="text"
-                          value={cellVal}
-                          title={tooltipParts.length > 0 ? tooltipParts.join(' · ') : undefined}
-                          onFocus={() => setFocusedCell({ row: rIdx, col: cIdx })}
-                          onChange={(e) => onUpdateCell(rIdx, cIdx, e.target.value)}
-                          aria-label={`${rowHeaders[rIdx] ?? `Row ${rIdx + 1}`} ${col.header}`}
-                          aria-invalid={!check.valid || Boolean(dupMeta) || isBlankRequired}
-                          className={`w-full min-w-[90px] px-2 py-1 text-sm font-mono-tabular rounded border focus:outline-none ${
-                            !check.valid
-                              ? 'border-red-500 bg-red-50/50 dark:bg-red-950/30 text-red-700 dark:text-red-300'
-                              : dupMeta
-                                ? 'border-amber-500 bg-amber-50/60 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200'
-                                : isBlankRequired
-                                  ? 'border-amber-400 border-dashed bg-amber-50/30 dark:bg-amber-950/15 text-slate-900 dark:text-slate-100'
-                                  : 'border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-600 focus:bg-white dark:focus:bg-slate-950 bg-transparent text-slate-900 dark:text-slate-100'
-                          } ${isFocused ? 'ring-2 ring-blue-600/60' : ''}`}
-                        />
+                        {isCalculated ? (
+                          <input
+                            ref={(el) => {
+                              inputRefs.current[cellKey] = el;
+                            }}
+                            type="text"
+                            readOnly
+                            aria-readonly="true"
+                            value={cellVal}
+                            placeholder="Auto"
+                            title={tooltipParts.length > 0 ? tooltipParts.join(' · ') : undefined}
+                            onFocus={() => setFocusedCell({ row: rIdx, col: cIdx })}
+                            aria-label={`${rowHeaders[rIdx] ?? `Row ${rIdx + 1}`} ${col.header} (calculated, read-only)`}
+                            aria-invalid={Boolean(calcErr)}
+                            className={`w-full min-w-[90px] px-2 py-1 text-sm font-mono-tabular rounded border cursor-default focus:outline-none ${
+                              calcErr
+                                ? 'border-red-500 bg-red-50/50 dark:bg-red-950/30 text-red-700 dark:text-red-300'
+                                : 'border-slate-200/80 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/45 text-slate-700 dark:text-slate-300'
+                            } ${isFocused ? 'ring-2 ring-blue-600/60' : ''}`}
+                          />
+                        ) : (
+                          <input
+                            ref={(el) => {
+                              inputRefs.current[cellKey] = el;
+                            }}
+                            data-cell-editor="true"
+                            type="text"
+                            value={cellVal}
+                            title={tooltipParts.length > 0 ? tooltipParts.join(' · ') : undefined}
+                            onFocus={() => setFocusedCell({ row: rIdx, col: cIdx })}
+                            onChange={(e) => onUpdateCell(rIdx, cIdx, e.target.value)}
+                            aria-label={`${rowHeaders[rIdx] ?? `Row ${rIdx + 1}`} ${col.header}`}
+                            aria-invalid={hasInvalid || Boolean(dupMeta) || isBlankRequired}
+                            className={`w-full min-w-[90px] px-2 py-1 text-sm font-mono-tabular rounded border focus:outline-none ${
+                              !check.valid
+                                ? 'border-red-500 bg-red-50/50 dark:bg-red-950/30 text-red-700 dark:text-red-300'
+                                : dupMeta
+                                  ? 'border-amber-500 bg-amber-50/60 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200'
+                                  : isBlankRequired
+                                    ? 'border-amber-400 border-dashed bg-amber-50/30 dark:bg-amber-950/15 text-slate-900 dark:text-slate-100'
+                                    : 'border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-600 focus:bg-white dark:focus:bg-slate-950 bg-transparent text-slate-900 dark:text-slate-100'
+                            } ${isFocused ? 'ring-2 ring-blue-600/60' : ''}`}
+                          />
+                        )}
                         {dupMeta && (
                           <div className="mt-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400 leading-tight">
                             Duplicate ID (rows {dupMeta.matchingRows.map((r) => r + 1).join(', ')})
                           </div>
                         )}
-                        {!check.valid && check.message && (
+                        {calcErr && (
+                          <div className="mt-0.5 text-[10px] font-medium text-red-600 dark:text-red-400 leading-tight">
+                            {calcErr.message}
+                          </div>
+                        )}
+                        {!calcErr && !check.valid && check.message && (
                           <div className="mt-0.5 text-[10px] font-medium text-red-600 dark:text-red-400 leading-tight">
                             {check.message}
                           </div>
@@ -704,6 +870,7 @@ export function SheetGridView({
             )}
           </tbody>
         </table>
+        </div>
       </div>
 
       <div className="flex justify-start">
@@ -716,6 +883,307 @@ export function SheetGridView({
           <span>Append Row</span>
         </button>
       </div>
+
+      {insertCalcOpen && (() => {
+        const previewCol = createDefaultColumn(calcInsertIndex, {
+          id: 'preview-calc',
+          header: calcHeader.trim() || 'Calculated Total',
+          mode: 'calculated',
+          calculation: calcDraft,
+        });
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="insert-calc-modal-title"
+            onClick={() => setInsertCalcOpen(false)}
+          >
+            <form
+              onSubmit={handleConfirmInsertCalc}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl overflow-hidden flex flex-col max-h-[90vh]"
+            >
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <Calculator className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <h2
+                    id="insert-calc-modal-title"
+                    className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+                  >
+                    Insert Calculated Column
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInsertCalcOpen(false)}
+                  aria-label="Cancel"
+                  className="p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 text-xs overflow-y-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="grid-calc-header"
+                      className="block text-slate-600 dark:text-slate-400 font-medium mb-1"
+                    >
+                      Column Name
+                    </label>
+                    <input
+                      id="grid-calc-header"
+                      ref={calcHeaderInputRef}
+                      type="text"
+                      value={calcHeader}
+                      onChange={(e) => setCalcHeader(e.target.value)}
+                      placeholder="Calculated Total"
+                      className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="grid-calc-position"
+                      className="block text-slate-600 dark:text-slate-400 font-medium mb-1"
+                    >
+                      Insert Position
+                    </label>
+                    <select
+                      id="grid-calc-position"
+                      value={calcInsertIndex}
+                      onChange={(e) => setCalcInsertIndex(parseInt(e.target.value, 10))}
+                      className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                    >
+                      <option value={config.columns.length}>
+                        At end (after {config.columns[config.columns.length - 1]?.header.trim() || `Column ${config.columns.length}`})
+                      </option>
+                      {config.columns.map((col, idx) => (
+                        <option key={col.id} value={idx}>
+                          Before {col.header.trim() || `Column ${idx + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="grid-calc-op"
+                      className="block text-slate-600 dark:text-slate-400 font-medium mb-1"
+                    >
+                      Calculation
+                    </label>
+                    <select
+                      id="grid-calc-op"
+                      value={calcDraft.operation}
+                      onChange={(e) =>
+                        setCalcDraft((prev) => ({
+                          ...prev,
+                          operation: e.target.value as CalculationOperation,
+                        }))
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="sum">Sum of selected</option>
+                      <option value="best_of">Best N of selected</option>
+                      <option value="weighted_sum">Weighted sum</option>
+                    </select>
+                  </div>
+
+                  {calcDraft.operation === 'best_of' ? (
+                    <div>
+                      <label
+                        htmlFor="grid-calc-best"
+                        className="block text-slate-600 dark:text-slate-400 font-medium mb-1"
+                      >
+                        Best N Count
+                      </label>
+                      <input
+                        id="grid-calc-best"
+                        type="number"
+                        min={1}
+                        max={Math.max(1, config.columns.length)}
+                        value={calcDraft.bestCount ?? 2}
+                        onChange={(e) =>
+                          setCalcDraft((prev) => ({
+                            ...prev,
+                            bestCount: Math.max(1, parseInt(e.target.value || '1', 10)),
+                          }))
+                        }
+                        className="w-full px-2.5 py-1.5 font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label
+                        htmlFor="grid-calc-dec"
+                        className="block text-slate-600 dark:text-slate-400 font-medium mb-1"
+                      >
+                        Decimal Places
+                      </label>
+                      <select
+                        id="grid-calc-dec"
+                        value={
+                          calcDraft.decimalPlaces === null || calcDraft.decimalPlaces === undefined
+                            ? 'auto'
+                            : String(calcDraft.decimalPlaces)
+                        }
+                        onChange={(e) =>
+                          setCalcDraft((prev) => ({
+                            ...prev,
+                            decimalPlaces:
+                              e.target.value === 'auto' ? null : parseInt(e.target.value, 10),
+                          }))
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                      >
+                        <option value="auto">Auto</option>
+                        <option value="0">0</option>
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {calcDraft.operation === 'best_of' && (
+                  <div>
+                    <label
+                      htmlFor="grid-calc-dec-best"
+                      className="block text-slate-600 dark:text-slate-400 font-medium mb-1"
+                    >
+                      Decimal Places
+                    </label>
+                    <select
+                      id="grid-calc-dec-best"
+                      value={
+                        calcDraft.decimalPlaces === null || calcDraft.decimalPlaces === undefined
+                          ? 'auto'
+                          : String(calcDraft.decimalPlaces)
+                      }
+                      onChange={(e) =>
+                        setCalcDraft((prev) => ({
+                          ...prev,
+                          decimalPlaces:
+                            e.target.value === 'auto' ? null : parseInt(e.target.value, 10),
+                        }))
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="auto">Auto</option>
+                      <option value="0">0</option>
+                      <option value="1">1</option>
+                      <option value="2">2</option>
+                      <option value="3">3</option>
+                    </select>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <span className="block text-slate-600 dark:text-slate-400 font-medium">
+                    Source Columns ({calcDraft.sourceColIds.length} selected)
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {config.columns.map((src, srcIdx) => {
+                      const srcLabel = src.header.trim() || `Column ${srcIdx + 1}`;
+                      const checked = calcDraft.sourceColIds.includes(src.id);
+                      const weightVal = calcDraft.weights?.[src.id] ?? 1;
+
+                      return (
+                        <div
+                          key={src.id}
+                          className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border ${
+                            checked
+                              ? 'border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-slate-900 dark:text-slate-100'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setCalcDraft((prev) => ({
+                                    ...prev,
+                                    sourceColIds: [...prev.sourceColIds, src.id],
+                                    weights: {
+                                      ...(prev.weights ?? {}),
+                                      ...(prev.weights?.[src.id] === undefined ? { [src.id]: 1 } : {}),
+                                    },
+                                  }));
+                                } else {
+                                  setCalcDraft((prev) => ({
+                                    ...prev,
+                                    sourceColIds: prev.sourceColIds.filter((id) => id !== src.id),
+                                  }));
+                                }
+                              }}
+                              className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                            />
+                            <span>{srcLabel}</span>
+                          </label>
+
+                          {checked && calcDraft.operation === 'weighted_sum' && (
+                            <label className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                              <span>×</span>
+                              <input
+                                type="number"
+                                step="any"
+                                aria-label={`Weight for ${srcLabel}`}
+                                value={Number.isFinite(weightVal) ? weightVal : 1}
+                                onChange={(e) => {
+                                  const parsed = parseFloat(e.target.value);
+                                  setCalcDraft((prev) => ({
+                                    ...prev,
+                                    weights: {
+                                      ...(prev.weights ?? {}),
+                                      [src.id]: Number.isFinite(parsed) ? parsed : 0,
+                                    },
+                                  }));
+                                }}
+                                className="w-14 px-1.5 py-0.5 text-xs font-mono tabular-nums rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                              />
+                            </label>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {calcDraft.sourceColIds.length > 0
+                    ? describeCalculationSummary(previewCol, [...config.columns, previewCol])
+                    : 'Select at least one source column.'}
+                </p>
+              </div>
+
+              <div className="px-5 py-3 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInsertCalcOpen(false)}
+                  className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={calcDraft.sourceColIds.length === 0}
+                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white disabled:opacity-40"
+                >
+                  Insert Column
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
     </main>
   );
 }

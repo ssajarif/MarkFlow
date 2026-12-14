@@ -21,6 +21,10 @@ import {
   isAllowedKeyword,
   validateCellValue,
 } from '../utils/seqAndSuffix';
+import {
+  describeCalculationOperation,
+  describeCalculationSummary,
+} from '../utils/calculations';
 import { getCellIssueKey, verifySheetSession } from '../utils/verification';
 
 interface FastEntryMonitorProps {
@@ -74,16 +78,22 @@ export function FastEntryMonitor({
   );
   const suffixRawRef = useRef<string>(suffixRaw);
 
-  // Sync suffixRaw whenever cursor moves to a different cell or column config changes
+  // Sync suffixRaw whenever cursor moves to a different cell, column config changes, or external undo/redo changes cell value
+  const activeCellValue = currentRow[activeCol] ?? '';
   useEffect(() => {
     const colCfg = config.columns[activeCol];
-    const nextRaw =
-      colCfg?.mode === 'suffix'
-        ? extractRawSuffixInput(colCfg, (rows[activeRow] ?? [])[activeCol] ?? '')
-        : '';
-    suffixRawRef.current = nextRaw;
-    setSuffixRaw(nextRaw);
-  }, [activeRow, activeCol, config.id, activeColConfig?.mode, activeColConfig?.suffixPrefix, activeColConfig?.suffixDigits, activeColConfig?.suffixZeroPad]);
+    if (colCfg?.mode !== 'suffix') {
+      suffixRawRef.current = '';
+      setSuffixRaw('');
+      return;
+    }
+    const currentCombined = combineSuffixValue(colCfg, suffixRawRef.current);
+    if (currentCombined !== activeCellValue) {
+      const nextRaw = extractRawSuffixInput(colCfg, activeCellValue);
+      suffixRawRef.current = nextRaw;
+      setSuffixRaw(nextRaw);
+    }
+  }, [activeRow, activeCol, config.id, activeCellValue, activeColConfig?.mode, activeColConfig?.suffixPrefix, activeColConfig?.suffixDigits, activeColConfig?.suffixZeroPad]);
 
   // Synchronously focus the active cell before paint so rapid keystrokes are never dropped
   useLayoutEffect(() => {
@@ -329,6 +339,7 @@ export function FastEntryMonitor({
   }
 
   function handleCellChange(colIdx: number, colCfg: ColumnConfig, nextRawInput: string) {
+    if (colCfg.mode === 'calculated') return;
     if (colCfg.mode === 'suffix') {
       const curRaw = suffixRawRef.current;
       const maxDigits = Math.max(1, colCfg.suffixDigits || 1);
@@ -377,7 +388,7 @@ export function FastEntryMonitor({
 
   function handleNumpadChar(char: string) {
     const colCfg = config.columns[activeCol];
-    if (!colCfg) return;
+    if (!colCfg || colCfg.mode === 'calculated') return;
     if (colCfg.mode === 'suffix') {
       if (char === '.') return;
       const curRaw = isAllowedKeyword(colCfg, suffixRawRef.current) ? '' : suffixRawRef.current;
@@ -392,7 +403,7 @@ export function FastEntryMonitor({
 
   function handleNumpadBackspace() {
     const colCfg = config.columns[activeCol];
-    if (!colCfg) return;
+    if (!colCfg || colCfg.mode === 'calculated') return;
     if (colCfg.mode === 'suffix') {
       const curRaw = suffixRawRef.current;
       if (curRaw === '') {
@@ -489,6 +500,19 @@ export function FastEntryMonitor({
               </button>
             </>
           )}
+          {verification.calculationErrors.length > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => jumpToIssueList(verification.calculationErrors)}
+                className="font-medium text-red-600 dark:text-red-400 hover:underline tabular-nums"
+              >
+                {verification.calculationErrors.length} calc error
+                {verification.calculationErrors.length === 1 ? '' : 's'}
+              </button>
+            </>
+          )}
           {verification.duplicateGroups.length > 0 && (
             <>
               <span aria-hidden="true">·</span>
@@ -540,6 +564,7 @@ export function FastEntryMonitor({
 
         <div className={`grid ${gridClass} gap-3 sm:gap-5`}>
           {config.columns.map((col, colIdx) => {
+            const isCalculated = col.mode === 'calculated';
             const isActive = colIdx === activeCol;
             const rawVal = currentRow[colIdx] ?? '';
             const suffixDisplay =
@@ -549,10 +574,12 @@ export function FastEntryMonitor({
                   : extractSuffixPart(col, rawVal)
                 : rawVal;
             const validation = validateCellValue(col, suffixDisplay);
-            const hasError = !validation.valid;
+            const calcError = verification.calculationErrorMap[getCellIssueKey(activeRow, colIdx)];
+            const hasError = !validation.valid || Boolean(calcError);
             const dupMeta = verification.duplicateCellMap[getCellIssueKey(activeRow, colIdx)];
             const isDuplicate = Boolean(dupMeta);
             const isBlankRequired =
+              !isCalculated &&
               activeRow < verification.activeRowCount &&
               Boolean(col.required) &&
               rawVal.trim() === '';
@@ -566,21 +593,25 @@ export function FastEntryMonitor({
               <div
                 key={col.id}
                 onClick={() => {
-                  if (!isActive) {
+                  if (!isCalculated && !isActive) {
                     commitSuffixIfNeeded(activeCol);
                     onSetCursor(activeRow, colIdx);
                   }
                 }}
-                className={`group min-w-0 overflow-hidden rounded-2xl border p-3.5 sm:p-6 transition-colors cursor-text ${
+                className={`group min-w-0 overflow-hidden rounded-2xl border p-3.5 sm:p-6 transition-colors ${
+                  isCalculated ? 'cursor-default border-dashed' : 'cursor-text'
+                } ${
                   hasError
                     ? 'border-red-600 dark:border-red-500 bg-red-50/40 dark:bg-red-950/20 ring-4 ring-red-600/15'
-                    : isDuplicate
-                      ? 'border-amber-500 dark:border-amber-500 bg-amber-50/35 dark:bg-amber-950/20 ring-4 ring-amber-500/15'
-                      : isActive
-                        ? 'border-blue-600 dark:border-blue-500 bg-white dark:bg-slate-900 ring-4 ring-blue-600/15 dark:ring-blue-500/20'
-                        : isBlankRequired
-                          ? 'border-amber-400 dark:border-amber-600 bg-amber-50/20 dark:bg-amber-950/10'
-                          : 'border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-700'
+                    : isCalculated
+                      ? 'border-slate-300 dark:border-slate-700 bg-slate-100/95 dark:bg-slate-800/45'
+                      : isDuplicate
+                        ? 'border-amber-500 dark:border-amber-500 bg-amber-50/35 dark:bg-amber-950/20 ring-4 ring-amber-500/15'
+                        : isActive
+                          ? 'border-blue-600 dark:border-blue-500 bg-white dark:bg-slate-900 ring-4 ring-blue-600/15 dark:ring-blue-500/20'
+                          : isBlankRequired
+                            ? 'border-amber-400 dark:border-amber-600 bg-amber-50/20 dark:bg-amber-950/10'
+                            : 'border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
@@ -591,18 +622,26 @@ export function FastEntryMonitor({
                         ? 'text-red-700 dark:text-red-400'
                         : isDuplicate
                           ? 'text-amber-800 dark:text-amber-300'
-                          : isActive
+                          : isActive && !isCalculated
                             ? 'text-blue-700 dark:text-blue-400'
                             : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     {col.header || `Col ${colIdx + 1}`}
-                    {col.required ? ' *' : ''}
+                    {col.required && !isCalculated ? ' *' : ''}
                   </label>
 
                   {col.mode === 'sequential' && (
                     <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0">
                       Auto
+                    </span>
+                  )}
+                  {col.mode === 'calculated' && (
+                    <span
+                      title={describeCalculationSummary(col, config.columns)}
+                      className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0"
+                    >
+                      Calc · {describeCalculationOperation(col.calculation?.operation ?? 'sum')}
                     </span>
                   )}
                   {col.mode === 'suffix' && (
@@ -623,7 +662,34 @@ export function FastEntryMonitor({
                   )}
                 </div>
 
-                  {col.mode === 'suffix' && !isAllowedKeyword(col, suffixDisplay) ? (
+                {isCalculated ? (
+                  <>
+                    <input
+                      id={`cell-input-${col.id}`}
+                      ref={(el) => {
+                        inputRefs.current[colIdx] = el;
+                      }}
+                      type="text"
+                      readOnly
+                      tabIndex={-1}
+                      aria-readonly="true"
+                      aria-invalid={Boolean(calcError)}
+                      value={rawVal}
+                      placeholder="Auto"
+                      title={describeCalculationSummary(col, config.columns)}
+                      onKeyDown={(e) => handleCellKeyDown(e, colIdx, col)}
+                      className={`w-full min-w-0 bg-transparent ${cellTextClass} font-mono-tabular font-bold leading-none text-slate-700 dark:text-slate-200 placeholder:text-slate-400/70 dark:placeholder:text-slate-600 focus:outline-none cursor-default`}
+                    />
+                    {!calcError && (
+                      <p
+                        title={describeCalculationSummary(col, config.columns)}
+                        className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 truncate"
+                      >
+                        Read-only · {describeCalculationSummary(col, config.columns)}
+                      </p>
+                    )}
+                  </>
+                ) : col.mode === 'suffix' && !isAllowedKeyword(col, suffixDisplay) ? (
                   <div className="flex items-baseline gap-0.5 overflow-hidden">
                     {col.suffixPrefix && (
                       <span
@@ -637,6 +703,7 @@ export function FastEntryMonitor({
                       ref={(el) => {
                         inputRefs.current[colIdx] = el;
                       }}
+                      data-cell-editor="true"
                       type="text"
                       inputMode={mobileNumpadActive ? 'none' : 'numeric'}
                       autoComplete="off"
@@ -663,6 +730,7 @@ export function FastEntryMonitor({
                     ref={(el) => {
                       inputRefs.current[colIdx] = el;
                     }}
+                    data-cell-editor="true"
                     type="text"
                     inputMode={mobileNumpadActive ? 'none' : col.mode === 'suffix' ? 'text' : 'decimal'}
                     autoComplete="off"
@@ -683,7 +751,7 @@ export function FastEntryMonitor({
 
                 {hasError && (
                   <p role="alert" className="mt-3 text-xs font-medium text-red-600 dark:text-red-400">
-                    {validation.message}
+                    {calcError ? calcError.message : validation.message}
                   </p>
                 )}
                 {isDuplicate && dupMeta && (

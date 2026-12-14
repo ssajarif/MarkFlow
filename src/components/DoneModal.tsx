@@ -336,6 +336,14 @@ export function DoneModal({
                   {verification.duplicateGroupCount}
                 </strong>
               </span>
+              {verification.calculationErrorCount > 0 && (
+                <span>
+                  Calc errors:{' '}
+                  <strong className="text-red-700 dark:text-red-400">
+                    {verification.calculationErrorCount}
+                  </strong>
+                </span>
+              )}
             </div>
 
             {showColumnCompletion && (

@@ -109,16 +109,28 @@ export function EchoCheckMonitor({
 
   const verification = useMemo(() => verifySheetSession(session), [session]);
 
+  const currentCalcError = currentItem
+    ? verification.calculationErrorMap[getCellIssueKey(currentItem.rowIdx, currentItem.colIdx)]
+    : undefined;
+
+  const isCurrentCalculated = currentColConfig?.mode === 'calculated';
+
   const invalidIndices = useMemo(() => {
     const out: number[] = [];
     items.forEach((item, idx) => {
       const colCfg = config.columns[item.colIdx];
-      if (colCfg && item.value.trim() !== '' && !validateCellValue(colCfg, item.value).valid) {
+      const hasCalcErr = Boolean(
+        verification.calculationErrorMap[getCellIssueKey(item.rowIdx, item.colIdx)]
+      );
+      if (
+        hasCalcErr ||
+        (colCfg && item.value.trim() !== '' && !validateCellValue(colCfg, item.value).valid)
+      ) {
         out.push(idx);
       }
     });
     return out;
-  }, [items, config.columns]);
+  }, [items, config.columns, verification.calculationErrorMap]);
 
   const currentDuplicateMeta = currentItem
     ? verification.duplicateCellMap[getCellIssueKey(currentItem.rowIdx, currentItem.colIdx)]
@@ -187,7 +199,7 @@ export function EchoCheckMonitor({
         setInPauseGap(false);
         setCurrentIdx((i) => Math.min(items.length - 1, i + 1));
       } else if (e.key.toLowerCase() === 'e' && !e.ctrlKey && !e.metaKey) {
-        if (currentItem) {
+        if (currentItem && currentColConfig?.mode !== 'calculated') {
           e.preventDefault();
           startInlineEdit();
         }
@@ -195,10 +207,10 @@ export function EchoCheckMonitor({
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editing, items.length, currentItem]);
+  }, [editing, items.length, currentItem, currentColConfig?.mode]);
 
   function startInlineEdit() {
-    if (!currentItem) return;
+    if (!currentItem || currentColConfig?.mode === 'calculated') return;
     setIsPlaying(false);
     setInPauseGap(false);
     setEditValue(rows[currentItem.rowIdx]?.[currentItem.colIdx] ?? '');
@@ -429,20 +441,26 @@ export function EchoCheckMonitor({
             </div>
 
             {!editing && (
-              <button
-                type="button"
-                onClick={startInlineEdit}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 whitespace-nowrap shrink-0"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>Fix Value (E)</span>
-              </button>
+              isCurrentCalculated ? (
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+                  Calculated (read-only)
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={startInlineEdit}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 whitespace-nowrap shrink-0"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Fix Value (E)</span>
+                </button>
+              )
             )}
           </div>
 
           <div
             className={`min-w-0 overflow-hidden rounded-2xl border p-5 sm:p-12 min-h-[200px] sm:min-h-[220px] flex flex-col justify-between transition-colors ${
-              (editing ? !editValidation.valid : !inPauseGap && !currentItemValidation.valid)
+              (editing ? !editValidation.valid : !inPauseGap && (!currentItemValidation.valid || Boolean(currentCalcError)))
                 ? 'border-red-600 dark:border-red-500 bg-red-50/40 dark:bg-red-950/20'
                 : 'border-blue-600/40 dark:border-blue-500/40 bg-white dark:bg-slate-900'
             }`}
@@ -450,7 +468,7 @@ export function EchoCheckMonitor({
             <div className="flex items-center justify-between gap-4 mb-4">
               <span
                 className={`text-sm font-semibold truncate ${
-                  (editing ? !editValidation.valid : !inPauseGap && !currentItemValidation.valid)
+                  (editing ? !editValidation.valid : !inPauseGap && (!currentItemValidation.valid || Boolean(currentCalcError)))
                     ? 'text-red-700 dark:text-red-400'
                     : 'text-blue-700 dark:text-blue-400'
                 }`}
@@ -506,9 +524,11 @@ export function EchoCheckMonitor({
             ) : (
               <div className="min-w-0">
                 <div
-                  onClick={startInlineEdit}
-                  className={`${getEchoTextClass(displayCharLen)} font-mono-tabular font-bold tracking-tight break-words leading-tight cursor-pointer ${
-                    !currentItemValidation.valid
+                  onClick={isCurrentCalculated ? undefined : startInlineEdit}
+                  className={`${getEchoTextClass(displayCharLen)} font-mono-tabular font-bold tracking-tight break-words leading-tight ${
+                    isCurrentCalculated ? 'cursor-default' : 'cursor-pointer'
+                  } ${
+                    !currentItemValidation.valid || Boolean(currentCalcError)
                       ? 'text-red-700 dark:text-red-400'
                       : currentItem.value
                         ? 'text-slate-900 dark:text-slate-50'
@@ -517,7 +537,12 @@ export function EchoCheckMonitor({
                 >
                   {currentItem.value || 'Blank'}
                 </div>
-                {!currentItemValidation.valid && (
+                {currentCalcError && (
+                  <p role="alert" className="mt-3 text-sm font-medium text-red-600 dark:text-red-400">
+                    {currentCalcError.message}
+                  </p>
+                )}
+                {!currentCalcError && !currentItemValidation.valid && (
                   <p role="alert" className="mt-3 text-sm font-medium text-red-600 dark:text-red-400">
                     {currentItemValidation.message}
                   </p>
@@ -547,7 +572,9 @@ export function EchoCheckMonitor({
             {config.columns.map((col, cIdx) => {
               const active = cIdx === currentItem.colIdx && !inPauseGap;
               const cellVal = activeRowData[cIdx] ?? '';
-              const cellValid = validateCellValue(col, cellVal).valid;
+              const cellCalcErr =
+                verification.calculationErrorMap[getCellIssueKey(currentItem.rowIdx, cIdx)];
+              const cellValid = validateCellValue(col, cellVal).valid && !cellCalcErr;
               return (
                 <button
                   key={col.id}

@@ -1,4 +1,14 @@
-export type ColumnMode = 'standard' | 'sequential' | 'suffix';
+export type ColumnMode = 'standard' | 'sequential' | 'suffix' | 'calculated';
+
+export type CalculationOperation = 'sum' | 'best_of' | 'weighted_sum';
+
+export interface ColumnCalculation {
+  operation: CalculationOperation;
+  sourceColIds: string[];
+  bestCount?: number; // used when operation === 'best_of'
+  weights?: Record<string, number>; // used when operation === 'weighted_sum'
+  decimalPlaces?: number | null; // null/undefined = auto clean decimals
+}
 
 export interface ColumnValidation {
   enabled: boolean;
@@ -25,6 +35,8 @@ export interface ColumnConfig {
   autoAdvanceOnDigits: boolean;
   // Optional input validation
   validation?: ColumnValidation;
+  // Optional calculated column configuration
+  calculation?: ColumnCalculation;
   // Optional examination verification roles
   isIdentifier?: boolean;
   required?: boolean;

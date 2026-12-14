@@ -1,4 +1,6 @@
 import {
+  CalculationOperation,
+  ColumnCalculation,
   ColumnConfig,
   ColumnMode,
   DecryptedWorkspacePayload,
@@ -11,6 +13,7 @@ import {
   VaultInspectionResult,
   WorkspaceSecuritySettings,
 } from '../types';
+import { recalculateSessionCalculatedColumns } from './calculations';
 import { validateEnvelope, VaultCorruptedError } from './crypto';
 import {
   buildRowHeaders,
@@ -142,7 +145,12 @@ function validateAndMigrateColumn(
   }
 
   let mode: ColumnMode;
-  if (obj.mode === 'sequential' || obj.mode === 'suffix' || obj.mode === 'standard') {
+  if (
+    obj.mode === 'sequential' ||
+    obj.mode === 'suffix' ||
+    obj.mode === 'calculated' ||
+    obj.mode === 'standard'
+  ) {
     mode = obj.mode;
   } else if (obj.mode === undefined && allowMissingMode) {
     mode = 'standard';
@@ -197,6 +205,85 @@ function validateAndMigrateColumn(
     };
   }
 
+  let calculation: ColumnCalculation | undefined;
+  if (obj.calculation !== undefined) {
+    if (!isPlainRecord(obj.calculation)) {
+      throw new VaultCorruptedError(
+        `${sheetLabel}: column ${idx + 1} has malformed calculation settings.`
+      );
+    }
+    const rawCalc = obj.calculation as Partial<ColumnCalculation>;
+    if (
+      rawCalc.operation !== 'sum' &&
+      rawCalc.operation !== 'best_of' &&
+      rawCalc.operation !== 'weighted_sum'
+    ) {
+      throw new VaultCorruptedError(
+        `${sheetLabel}: column ${idx + 1} has unsupported calculation operation "${String(
+          rawCalc.operation
+        )}".`
+      );
+    }
+    const op: CalculationOperation = rawCalc.operation;
+    if (!Array.isArray(rawCalc.sourceColIds) || rawCalc.sourceColIds.some((id) => typeof id !== 'string')) {
+      throw new VaultCorruptedError(
+        `${sheetLabel}: column ${idx + 1} has invalid calculation sourceColIds.`
+      );
+    }
+    let bestCount: number | undefined;
+    if (rawCalc.bestCount !== undefined) {
+      if (
+        typeof rawCalc.bestCount !== 'number' ||
+        !Number.isInteger(rawCalc.bestCount) ||
+        rawCalc.bestCount < 1
+      ) {
+        throw new VaultCorruptedError(
+          `${sheetLabel}: column ${idx + 1} has invalid calculation bestCount.`
+        );
+      }
+      bestCount = rawCalc.bestCount;
+    }
+    let weights: Record<string, number> | undefined;
+    if (rawCalc.weights !== undefined) {
+      if (!isPlainRecord(rawCalc.weights)) {
+        throw new VaultCorruptedError(
+          `${sheetLabel}: column ${idx + 1} has invalid calculation weights.`
+        );
+      }
+      const nextWeights: Record<string, number> = {};
+      for (const [k, v] of Object.entries(rawCalc.weights)) {
+        if (typeof v !== 'number' || !Number.isFinite(v)) {
+          throw new VaultCorruptedError(
+            `${sheetLabel}: column ${idx + 1} has invalid weight for source "${k}".`
+          );
+        }
+        nextWeights[k] = v;
+      }
+      weights = nextWeights;
+    }
+    let decimalPlaces: number | null | undefined = rawCalc.decimalPlaces;
+    if (decimalPlaces !== undefined && decimalPlaces !== null) {
+      if (
+        typeof decimalPlaces !== 'number' ||
+        !Number.isInteger(decimalPlaces) ||
+        decimalPlaces < 0 ||
+        decimalPlaces > 6
+      ) {
+        throw new VaultCorruptedError(
+          `${sheetLabel}: column ${idx + 1} has invalid calculation decimalPlaces.`
+        );
+      }
+    }
+
+    calculation = {
+      operation: op,
+      sourceColIds: [...rawCalc.sourceColIds],
+      ...(bestCount !== undefined ? { bestCount } : {}),
+      ...(weights !== undefined ? { weights } : {}),
+      ...(decimalPlaces !== undefined ? { decimalPlaces } : {}),
+    };
+  }
+
   return {
     id: typeof obj.id === 'string' && obj.id ? obj.id : fallback.id,
     header: typeof obj.header === 'string' ? obj.header : fallback.header,
@@ -226,6 +313,7 @@ function validateAndMigrateColumn(
         ? obj.autoAdvanceOnDigits
         : fallback.autoAdvanceOnDigits,
     validation,
+    ...(calculation ? { calculation } : {}),
     ...(typeof obj.isIdentifier === 'boolean' ? { isIdentifier: obj.isIdentifier } : {}),
     ...(typeof obj.required === 'boolean' ? { required: obj.required } : {}),
   };
@@ -330,7 +418,7 @@ export function sanitizeSession(
       ? Math.max(0, Math.min(colCount - 1, Math.trunc(obj.activeCol)))
       : 0;
 
-  return {
+  return recalculateSessionCalculatedColumns({
     config,
     rows: normalizedRows,
     rowHeaders,
@@ -345,7 +433,7 @@ export function sanitizeSession(
       typeof obj.revision === 'number' && Number.isFinite(obj.revision) && obj.revision >= 0
         ? Math.trunc(obj.revision)
         : 0,
-  };
+  });
 }
 
 export function sanitizeWorkspacePayload(
@@ -426,7 +514,7 @@ function isUntouchedDefaultLegacy(rawSessions: unknown): boolean {
     (row) =>
       Array.isArray(row) &&
       row.some((val, cIdx) => {
-        if (cols[cIdx]?.mode === 'sequential') return false;
+        if (cols[cIdx]?.mode === 'sequential' || cols[cIdx]?.mode === 'calculated') return false;
         return String(val ?? '').trim() !== '';
       })
   );

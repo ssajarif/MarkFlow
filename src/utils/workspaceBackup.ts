@@ -4,6 +4,7 @@ import {
   SheetSession,
   WorkspaceSecuritySettings,
 } from '../types';
+import { cloneCalculation } from './calculations';
 import { VaultCorruptedError } from './crypto';
 import { sanitizeWorkspacePayload } from './storage';
 
@@ -63,6 +64,7 @@ function cloneSessions(sessions: SheetSession[]): SheetSession[] {
               allowedKeywords: [...(c.validation.allowedKeywords ?? [])],
             }
           : undefined,
+        calculation: cloneCalculation(c.calculation),
       })),
       customRowHeaders: [...s.config.customRowHeaders],
     },
@@ -76,7 +78,8 @@ export function countEnteredCellsInSession(session: SheetSession): number {
     return (
       sum +
       row.reduce((rowSum, val, cIdx) => {
-        if (session.config.columns[cIdx]?.mode === 'sequential') return rowSum;
+        const mode = session.config.columns[cIdx]?.mode;
+        if (mode === 'sequential' || mode === 'calculated') return rowSum;
         return String(val ?? '').trim() !== '' ? rowSum + 1 : rowSum;
       }, 0)
     );

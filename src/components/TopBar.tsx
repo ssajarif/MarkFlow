@@ -7,8 +7,10 @@ import {
   Keyboard,
   Lock,
   Moon,
+  Redo2,
   ShieldCheck,
   Sun,
+  Undo2,
 } from 'lucide-react';
 import { AppMode, SaveStatus, SheetSession, ThemeMode, VaultStatus } from '../types';
 
@@ -21,6 +23,12 @@ interface TopBarProps {
   onOpenDone: () => void;
   onOpenSecurity: () => void;
   onLockWorkspace: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  undoLabel?: string | null;
+  redoLabel?: string | null;
   onExportCSV: (session: SheetSession) => void;
   onExportExcel: (session: SheetSession, format: 'xlsx' | 'xls') => Promise<void> | void;
   onBackupWorkspace: () => void;
@@ -40,6 +48,12 @@ export function TopBar({
   onOpenDone,
   onOpenSecurity,
   onLockWorkspace,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+  undoLabel = null,
+  redoLabel = null,
   onExportCSV,
   onExportExcel,
   onBackupWorkspace,
@@ -146,6 +160,35 @@ export function TopBar({
                         : 'Not saved yet'}
                 </span>
               </span>
+
+              {onUndo && onRedo && (
+                <div className="inline-flex items-center gap-0.5 mr-0.5">
+                  <button
+                    type="button"
+                    onClick={onUndo}
+                    disabled={!canUndo}
+                    title={undoLabel ? `Undo: ${undoLabel} (Ctrl+Z)` : 'Nothing to undo (Ctrl+Z)'}
+                    aria-label="Undo"
+                    className="p-1.5 sm:p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  >
+                    <Undo2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onRedo}
+                    disabled={!canRedo}
+                    title={
+                      redoLabel
+                        ? `Redo: ${redoLabel} (Ctrl+Shift+Z)`
+                        : 'Nothing to redo (Ctrl+Shift+Z)'
+                    }
+                    aria-label="Redo"
+                    className="p-1.5 sm:p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  >
+                    <Redo2 className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
 
               <button
                 type="button"

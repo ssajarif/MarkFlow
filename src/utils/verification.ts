@@ -1,4 +1,5 @@
 import { ColumnConfig, SheetSession } from '../types';
+import { CalculationCellError, evaluateSheetCalculations } from './calculations';
 import { generateSequentialValue, validateCellValue } from './seqAndSuffix';
 
 const EXPLICIT_ID_HEADER_REGEX =
@@ -13,6 +14,9 @@ const EXPLICIT_SCORE_HEADER_REGEX =
  * otherwise infers from configured header or sequential/suffix ID mode.
  */
 export function isIdentifierColumn(col: ColumnConfig): boolean {
+  if (col.mode === 'calculated') {
+    return col.isIdentifier === true;
+  }
   if (typeof col.isIdentifier === 'boolean') {
     return col.isIdentifier;
   }
@@ -27,6 +31,7 @@ export function isIdentifierColumn(col: ColumnConfig): boolean {
 }
 
 export function isRequiredColumn(col: ColumnConfig): boolean {
+  if (col.mode === 'calculated') return false;
   return col.required === true;
 }
 
@@ -96,6 +101,9 @@ export interface SheetVerificationSummary {
   blankRequiredCells: VerificationCellIssue[];
   missingRequiredIdCells: VerificationCellIssue[];
   invalidCells: VerificationCellIssue[];
+  calculationErrors: CalculationCellError[];
+  calculationErrorMap: Record<string, CalculationCellError>;
+  cyclicCalculationCols: number[];
   duplicateGroups: DuplicateIdGroup[];
   duplicateOccurrenceCount: number;
   duplicateCells: VerificationCellIssue[];
@@ -120,6 +128,7 @@ export interface WorkspaceVerificationSummary {
   blankRequiredCount: number;
   missingRequiredIdCount: number;
   invalidCount: number;
+  calculationErrorCount: number;
   duplicateGroupCount: number;
   duplicateOccurrenceCount: number;
   hasExportWarnings: boolean;
@@ -136,6 +145,9 @@ export function isRowPopulated(
     const val = (row[c] ?? '').trim();
     if (val === '') continue;
     const col = columns[c];
+    if (col.mode === 'calculated') {
+      continue;
+    }
     if (col.mode === 'sequential') {
       if (val !== generateSequentialValue(col, rowIndex)) {
         return true;
@@ -189,15 +201,19 @@ export function verifySheetSession(session: SheetSession): SheetVerificationSumm
   const colBlankRequiredCounts = columns.map(() => 0);
   const colInvalidCounts = columns.map(() => 0);
 
+  const calcEval = evaluateSheetCalculations(session);
+
   for (let r = 0; r < activeRowCount; r++) {
-    const row = rows[r] ?? [];
+    const row = calcEval.rows[r] ?? rows[r] ?? [];
     let hasBlank = false;
     for (let c = 0; c < columns.length; c++) {
       const col = columns[c];
       const rawVal = row[c] ?? '';
       const trimmed = rawVal.trim();
       if (trimmed === '') {
-        hasBlank = true;
+        if (col.mode !== 'calculated') {
+          hasBlank = true;
+        }
         if (isRequiredColumn(col)) {
           const isId = isIdentifierColumn(col);
           colBlankRequiredCounts[c]++;
@@ -247,6 +263,10 @@ export function verifySheetSession(session: SheetSession): SheetVerificationSumm
         });
       }
     }
+  }
+
+  for (const calcErr of calcEval.cellErrors) {
+    colInvalidCounts[calcErr.col]++;
   }
 
   // Duplicate non-empty student IDs across ALL rows per identifier column
@@ -327,12 +347,17 @@ export function verifySheetSession(session: SheetSession): SheetVerificationSumm
   }));
 
   const hasExportWarnings =
-    duplicateGroups.length > 0 || invalidCells.length > 0 || blankRequiredCells.length > 0;
+    duplicateGroups.length > 0 ||
+    invalidCells.length > 0 ||
+    calcEval.cellErrors.length > 0 ||
+    blankRequiredCells.length > 0;
   const hasAnyIssues = hasExportWarnings || incompleteRowIndices.length > 0;
 
   let firstIssue: { row: number; col: number } | null = null;
   if (invalidCells.length > 0) {
     firstIssue = { row: invalidCells[0].row, col: invalidCells[0].col };
+  } else if (calcEval.cellErrors.length > 0) {
+    firstIssue = { row: calcEval.cellErrors[0].row, col: calcEval.cellErrors[0].col };
   } else if (duplicateCells.length > 0) {
     firstIssue = { row: duplicateCells[0].row, col: duplicateCells[0].col };
   } else if (blankRequiredCells.length > 0) {
@@ -340,7 +365,9 @@ export function verifySheetSession(session: SheetSession): SheetVerificationSumm
   } else if (incompleteRowIndices.length > 0) {
     const r = incompleteRowIndices[0];
     const row = rows[r] ?? [];
-    const blankCol = columns.findIndex((_, c) => (row[c] ?? '').trim() === '');
+    const blankCol = columns.findIndex(
+      (col, c) => col.mode !== 'calculated' && (row[c] ?? '').trim() === ''
+    );
     firstIssue = { row: r, col: blankCol >= 0 ? blankCol : 0 };
   }
 
@@ -355,6 +382,9 @@ export function verifySheetSession(session: SheetSession): SheetVerificationSumm
     blankRequiredCells,
     missingRequiredIdCells,
     invalidCells,
+    calculationErrors: calcEval.cellErrors,
+    calculationErrorMap: calcEval.cellErrorMap,
+    cyclicCalculationCols: calcEval.cyclicColIndices,
     duplicateGroups,
     duplicateOccurrenceCount,
     duplicateCells,
@@ -379,6 +409,7 @@ export function verifyWorkspaceSessions(sessions: SheetSession[]): WorkspaceVeri
   let blankRequiredCount = 0;
   let missingRequiredIdCount = 0;
   let invalidCount = 0;
+  let calculationErrorCount = 0;
   let duplicateGroupCount = 0;
   let duplicateOccurrenceCount = 0;
   let firstIssue: WorkspaceVerificationSummary['firstIssue'] = null;
@@ -391,6 +422,7 @@ export function verifyWorkspaceSessions(sessions: SheetSession[]): WorkspaceVeri
     blankRequiredCount += s.blankRequiredCells.length;
     missingRequiredIdCount += s.missingRequiredIdCells.length;
     invalidCount += s.invalidCells.length;
+    calculationErrorCount += s.calculationErrors.length;
     duplicateGroupCount += s.duplicateGroups.length;
     duplicateOccurrenceCount += s.duplicateOccurrenceCount;
 
@@ -419,7 +451,10 @@ export function verifyWorkspaceSessions(sessions: SheetSession[]): WorkspaceVeri
   }
 
   const hasExportWarnings =
-    duplicateGroupCount > 0 || invalidCount > 0 || blankRequiredCount > 0;
+    duplicateGroupCount > 0 ||
+    invalidCount > 0 ||
+    calculationErrorCount > 0 ||
+    blankRequiredCount > 0;
   const hasAnyIssues = hasExportWarnings || incompleteRows > 0;
 
   return {
@@ -430,6 +465,7 @@ export function verifyWorkspaceSessions(sessions: SheetSession[]): WorkspaceVeri
     blankRequiredCount,
     missingRequiredIdCount,
     invalidCount,
+    calculationErrorCount,
     duplicateGroupCount,
     duplicateOccurrenceCount,
     hasExportWarnings,
@@ -453,6 +489,13 @@ export function describeSheetVerificationWarnings(summary: SheetVerificationSumm
     parts.push(
       `${summary.invalidCells.length} invalid ${
         summary.invalidCells.length === 1 ? 'value' : 'values'
+      }`
+    );
+  }
+  if (summary.calculationErrors.length > 0) {
+    parts.push(
+      `${summary.calculationErrors.length} calculation ${
+        summary.calculationErrors.length === 1 ? 'error' : 'errors'
       }`
     );
   }

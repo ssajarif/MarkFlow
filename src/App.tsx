@@ -44,6 +44,14 @@ import {
   parseImportFile,
 } from './utils/importData';
 import {
+  getHistoryAvailability,
+  recordSheetHistory,
+  RecordHistoryOptions,
+  redoSheetHistory,
+  undoSheetHistory,
+  WorkspaceHistoryMap,
+} from './utils/history';
+import {
   appendSessionRow,
   applyConfigToSession,
   createInitialSession,
@@ -139,8 +147,10 @@ export default function App() {
   const [restorePayload, setRestorePayload] = useState<DecryptedWorkspacePayload | null>(null);
   const [restoreParseError, setRestoreParseError] = useState<string | null>(null);
   const [restoreActionError, setRestoreActionError] = useState<string | null>(null);
+  const [historyMap, setHistoryMap] = useState<WorkspaceHistoryMap>({});
 
   // Refs for cryptographic material & synchronized state
+  const historyMapRef = useRef<WorkspaceHistoryMap>({});
   const keyMaterialRef = useRef<VaultKeyMaterial | null>(null);
   const lockedEnvelopeRef = useRef<EncryptedWorkspaceEnvelope | null>(initialInspection.envelope);
   const pendingImportRef = useRef<PendingImportParams | null>(null);
@@ -319,8 +329,22 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [flushPendingSave]);
 
+  const clearAllHistory = useCallback(() => {
+    historyMapRef.current = {};
+    setHistoryMap({});
+  }, []);
+
+  const clearSheetHistory = useCallback((sheetId: string) => {
+    if (!historyMapRef.current[sheetId]) return;
+    const nextMap = { ...historyMapRef.current };
+    delete nextMap[sheetId];
+    historyMapRef.current = nextMap;
+    setHistoryMap(nextMap);
+  }, []);
+
   const releaseMemoryAndLock = useCallback(() => {
     clearScheduledSave();
+    clearAllHistory();
     dirtyRef.current = false;
     lastSaveFailedRef.current = false;
     keyMaterialRef.current = null;
@@ -361,7 +385,7 @@ export default function App() {
     } else {
       setVaultStatus('none');
     }
-  }, [clearScheduledSave]);
+  }, [clearAllHistory, clearScheduledSave]);
 
   const commitSetupIfNeededSynchronously = useCallback((): SheetSession[] | undefined => {
     if (modeRef.current !== 'setup' || !setupCommitRef.current) {
@@ -543,6 +567,7 @@ export default function App() {
       setEchoSettings(payload.echoSettings);
       setSecuritySettings(payload.securitySettings);
       setExportedRevisions({});
+      clearAllHistory();
       setSaveStatus('saved');
       setSaveError(null);
       setErasedNotice(false);
@@ -564,7 +589,7 @@ export default function App() {
     } finally {
       setUnlockBusy(false);
     }
-  }, []);
+  }, [clearAllHistory]);
 
   // Discard saved/corrupted/legacy workspace after verified storage cleanup
   const handleDiscardWorkspace = useCallback(() => {
@@ -578,6 +603,7 @@ export default function App() {
       return;
     }
     clearScheduledSave();
+    clearAllHistory();
     dirtyRef.current = false;
     lastSaveFailedRef.current = false;
     keyMaterialRef.current = null;
@@ -592,7 +618,7 @@ export default function App() {
     setSaveStatus('idle');
     setSaveError(null);
     setVaultStatus('none');
-  }, [clearScheduledSave]);
+  }, [clearAllHistory, clearScheduledSave]);
 
   // Create new encrypted workspace (or migrate legacy, or finalize pending import)
   const handleCreateOrMigratePassword = useCallback(
@@ -626,6 +652,7 @@ export default function App() {
           setEchoSettings(migrated.payload.echoSettings);
           setSecuritySettings(migrated.payload.securitySettings);
           setExportedRevisions({});
+          clearAllHistory();
           setImportNotice(null);
           setErasedNotice(false);
           setSaveStatus('saved');
@@ -721,6 +748,7 @@ export default function App() {
         setEchoSettings(nextEcho);
         setSecuritySettings(nextSec);
         setExportedRevisions({});
+        clearAllHistory();
         setImportNotice(nextNotice);
         setErasedNotice(false);
         setLegacyCleanupWarning(null);
@@ -740,7 +768,7 @@ export default function App() {
         setPasswordModalBusy(false);
       }
     },
-    [passwordModalMode]
+    [clearAllHistory, passwordModalMode]
   );
 
   // Update auto-lock settings only
@@ -817,44 +845,86 @@ export default function App() {
   );
 
   const updateActiveSession = useCallback(
-    (updater: (prev: SheetSession) => SheetSession) => {
+    (
+      updater: (prev: SheetSession) => SheetSession,
+      historyOptions?: Omit<RecordHistoryOptions, 'timestamp'>
+    ) => {
       skipSaveRef.current = false;
       setErasedNotice(false);
-      setSessions((prevList) =>
-        prevList.map((s) => (s.config.id === activeId ? updater(s) : s))
+      const targetId = activeIdRef.current;
+      const current = sessionsRef.current.find((s) => s.config.id === targetId);
+      if (!current) return;
+      const next = updater(current);
+      if (next === current) return;
+
+      const nextSessions = sessionsRef.current.map((s) =>
+        s.config.id === targetId ? next : s
       );
+      sessionsRef.current = nextSessions;
+      setSessions(nextSessions);
+
+      if (historyOptions) {
+        const prevHist = historyMapRef.current[targetId];
+        const nextHist = recordSheetHistory(prevHist, current, next, historyOptions);
+        if (nextHist !== prevHist) {
+          const nextMap = { ...historyMapRef.current, [targetId]: nextHist };
+          historyMapRef.current = nextMap;
+          setHistoryMap(nextMap);
+        }
+      }
     },
-    [activeId]
+    []
   );
 
   const handleUpdateCell = useCallback(
     (row: number, col: number, value: string) => {
-      updateActiveSession((prev) => updateSessionCellValue(prev, row, col, value));
+      const current = sessionsRef.current.find((s) => s.config.id === activeIdRef.current);
+      const colCfg = current?.config.columns[col];
+      if (!colCfg) return;
+      const colLabel = colCfg.header?.trim() || `Column ${col + 1}`;
+      updateActiveSession(
+        (prev) => updateSessionCellValue(prev, row, col, value),
+        {
+          kind: 'cell',
+          label: `Edit ${colLabel} (Row ${row + 1})`,
+          cellKey: `${row}:${colCfg.id}`,
+          focusOverride: { row, col },
+        }
+      );
     },
     [updateActiveSession]
   );
 
-  const handleSetCursor = useCallback(
-    (row: number, col: number) => {
-      // Cursor navigation alone does NOT bump revision or invalidate export status
-      setSessions((prevList) =>
-        prevList.map((s) => (s.config.id === activeId ? setSessionCursor(s, row, col) : s))
-      );
-    },
-    [activeId]
-  );
+  const handleSetCursor = useCallback((row: number, col: number) => {
+    // Cursor navigation alone does NOT bump revision, invalidate export status, or push an undo step
+    const nextSessions = sessionsRef.current.map((s) =>
+      s.config.id === activeIdRef.current ? setSessionCursor(s, row, col) : s
+    );
+    sessionsRef.current = nextSessions;
+    setSessions(nextSessions);
+  }, []);
 
   const handleAddRow = useCallback(
     (focusNewRow = true) => {
-      updateActiveSession((prev) => appendSessionRow(prev, focusNewRow));
+      updateActiveSession(
+        (prev) => appendSessionRow(prev, focusNewRow),
+        {
+          kind: 'row_add',
+          label: 'Add row',
+        }
+      );
     },
     [updateActiveSession]
   );
 
   const handleApplySetup = useCallback(
     (nextConfig: SheetConfig, forceRefillSequential: boolean, navigateToEntry = true) => {
-      updateActiveSession((prev) =>
-        applyConfigToSession(prev, nextConfig, forceRefillSequential)
+      updateActiveSession(
+        (prev) => applyConfigToSession(prev, nextConfig, forceRefillSequential),
+        {
+          kind: 'config',
+          label: 'Update sheet setup',
+        }
       );
       if (navigateToEntry) {
         setMode('entry');
@@ -862,6 +932,50 @@ export default function App() {
     },
     [updateActiveSession]
   );
+
+  const handleUndo = useCallback(() => {
+    if (vaultStatusRef.current !== 'unlocked') return;
+    const sheetId = activeIdRef.current;
+    const current = sessionsRef.current.find((s) => s.config.id === sheetId);
+    if (!current) return;
+    const res = undoSheetHistory(historyMapRef.current[sheetId], current);
+    if (!res) return;
+
+    skipSaveRef.current = false;
+    setErasedNotice(false);
+    const nextSessions = sessionsRef.current.map((s) =>
+      s.config.id === sheetId ? res.session : s
+    );
+    sessionsRef.current = nextSessions;
+    setSessions(nextSessions);
+
+    const nextMap = { ...historyMapRef.current, [sheetId]: res.history };
+    historyMapRef.current = nextMap;
+    setHistoryMap(nextMap);
+    setSetupNonce((n) => n + 1);
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    if (vaultStatusRef.current !== 'unlocked') return;
+    const sheetId = activeIdRef.current;
+    const current = sessionsRef.current.find((s) => s.config.id === sheetId);
+    if (!current) return;
+    const res = redoSheetHistory(historyMapRef.current[sheetId], current);
+    if (!res) return;
+
+    skipSaveRef.current = false;
+    setErasedNotice(false);
+    const nextSessions = sessionsRef.current.map((s) =>
+      s.config.id === sheetId ? res.session : s
+    );
+    sessionsRef.current = nextSessions;
+    setSessions(nextSessions);
+
+    const nextMap = { ...historyMapRef.current, [sheetId]: res.history };
+    historyMapRef.current = nextMap;
+    setHistoryMap(nextMap);
+    setSetupNonce((n) => n + 1);
+  }, []);
 
   const handleModeChange = useCallback(
     (nextMode: AppMode) => {
@@ -881,8 +995,10 @@ export default function App() {
   );
 
   const handleResetAllData = useCallback(() => {
+    const targetId = activeIdRef.current;
     updateActiveSession((prev) => resetSessionEnteredData(prev));
-  }, [updateActiveSession]);
+    clearSheetHistory(targetId);
+  }, [clearSheetHistory, updateActiveSession]);
 
   const handleCreateNewSession = useCallback(() => {
     skipSaveRef.current = false;
@@ -898,12 +1014,13 @@ export default function App() {
     (id: string) => {
       if (sessions.length <= 1) return;
       const remaining = sessions.filter((s) => s.config.id !== id);
+      clearSheetHistory(id);
       setSessions(remaining);
       if (activeId === id) {
         setActiveId(remaining[0].config.id);
       }
     },
-    [sessions, activeId]
+    [sessions, activeId, clearSheetHistory]
   );
 
   const handleConfirmFinalizeErase = useCallback((): StorageCleanupResult => {
@@ -913,6 +1030,7 @@ export default function App() {
     }
 
     clearScheduledSave();
+    clearAllHistory();
     skipSaveRef.current = true;
     dirtyRef.current = false;
     lastSaveFailedRef.current = false;
@@ -934,7 +1052,7 @@ export default function App() {
     setErasedNotice(true);
     setVaultStatus('none');
     return cleanup;
-  }, [clearScheduledSave]);
+  }, [clearAllHistory, clearScheduledSave]);
 
   const activeEnteredCellCount =
     vaultStatus === 'unlocked'
@@ -942,7 +1060,8 @@ export default function App() {
           return (
             sum +
             row.reduce((rowSum, val, cIdx) => {
-              if (activeSession.config.columns[cIdx]?.mode === 'sequential') return rowSum;
+              const colMode = activeSession.config.columns[cIdx]?.mode;
+              if (colMode === 'sequential' || colMode === 'calculated') return rowSum;
               return val.trim() !== '' ? rowSum + 1 : rowSum;
             }, 0)
           );
@@ -1047,6 +1166,7 @@ export default function App() {
         setSessions((prev) => [...prev, importedSession]);
         setActiveId(importedSession.config.id);
       } else {
+        clearSheetHistory(activeId);
         setSessions((prev) =>
           prev.map((s) => (s.config.id === activeId ? importedSession : s))
         );
@@ -1057,7 +1177,7 @@ export default function App() {
       setImportOpen(false);
       setMode('setup');
     },
-    [vaultStatus, importWorkbook, activeSession, activeId]
+    [vaultStatus, importWorkbook, activeSession, activeId, clearSheetHistory]
   );
 
   const handleBackupWorkspace = useCallback(() => {
@@ -1164,6 +1284,7 @@ export default function App() {
         setEchoSettings(restoredPayload.echoSettings);
         setSecuritySettings(restoredPayload.securitySettings);
         setExportedRevisions({});
+        clearAllHistory();
         setImportNotice(null);
         setErasedNotice(false);
         setSaveStatus('saved');
@@ -1181,7 +1302,7 @@ export default function App() {
         setRestoreRestoring(false);
       }
     },
-    [clearScheduledSave]
+    [clearAllHistory, clearScheduledSave]
   );
 
   // Global keyboard shortcuts
@@ -1197,6 +1318,45 @@ export default function App() {
 
       if (vaultStatus !== 'unlocked') {
         return;
+      }
+
+      const anyModalOpen =
+        doneOpen ||
+        importOpen ||
+        restoreOpen ||
+        passwordModalOpen ||
+        shortcutsOpen ||
+        Boolean(pendingTopBarExport) ||
+        Boolean(
+          typeof document !== 'undefined' &&
+            document.querySelector('[role="dialog"][aria-modal="true"]')
+        );
+
+      if (!anyModalOpen && mod && !e.altKey) {
+        const lowerKey = e.key.toLowerCase();
+        const isUndoKey = lowerKey === 'z' && !e.shiftKey;
+        const isRedoKey = (lowerKey === 'z' && e.shiftKey) || (lowerKey === 'y' && !e.shiftKey);
+
+        if (isUndoKey || isRedoKey) {
+          const target = e.target as HTMLElement | null;
+          const isCellEditor = target?.getAttribute('data-cell-editor') === 'true';
+          const isOtherTextField =
+            Boolean(target) &&
+            !isCellEditor &&
+            (target!.tagName === 'INPUT' ||
+              target!.tagName === 'TEXTAREA' ||
+              target!.tagName === 'SELECT' ||
+              target!.isContentEditable);
+          if (!isOtherTextField) {
+            e.preventDefault();
+            if (isUndoKey) {
+              handleUndo();
+            } else {
+              handleRedo();
+            }
+            return;
+          }
+        }
       }
 
       if (mod && e.shiftKey && e.key.toLowerCase() === 'l') {
@@ -1243,7 +1403,24 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [vaultStatus, activeSession, handleGuardedTopBarExportCSV, handleLockWorkspace, handleModeChange, mode]);
+  }, [
+    vaultStatus,
+    activeSession,
+    handleGuardedTopBarExportCSV,
+    handleLockWorkspace,
+    handleModeChange,
+    handleUndo,
+    handleRedo,
+    mode,
+    doneOpen,
+    importOpen,
+    restoreOpen,
+    passwordModalOpen,
+    shortcutsOpen,
+    pendingTopBarExport,
+  ]);
+
+  const historyAvailability = getHistoryAvailability(historyMap[activeSession.config.id]);
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
@@ -1260,6 +1437,12 @@ export default function App() {
           setPasswordModalOpen(true);
         }}
         onLockWorkspace={() => void handleLockWorkspace(false)}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        canUndo={historyAvailability.canUndo}
+        canRedo={historyAvailability.canRedo}
+        undoLabel={historyAvailability.undoLabel}
+        redoLabel={historyAvailability.redoLabel}
         onExportCSV={handleGuardedTopBarExportCSV}
         onExportExcel={handleGuardedTopBarExportExcel}
         onBackupWorkspace={handleBackupWorkspace}
@@ -1436,6 +1619,27 @@ export default function App() {
                 setMode('entry');
               }}
               onAddRow={handleAddRow}
+              onInsertCalculatedColumn={(column, insertIndex) => {
+                updateActiveSession(
+                  (prev) => {
+                    const idx = Math.max(0, Math.min(prev.config.columns.length, insertIndex));
+                    const nextColumns = [
+                      ...prev.config.columns.slice(0, idx),
+                      column,
+                      ...prev.config.columns.slice(idx),
+                    ];
+                    return applyConfigToSession(
+                      prev,
+                      { ...prev.config, columns: nextColumns },
+                      false
+                    );
+                  },
+                  {
+                    kind: 'config',
+                    label: `Insert calculated column "${column.header.trim() || 'Calculated'}"`,
+                  }
+                );
+              }}
               onTriggerImport={handleTriggerImport}
               onBackupWorkspace={handleBackupWorkspace}
               onTriggerRestoreBackup={handleTriggerRestoreBackup}

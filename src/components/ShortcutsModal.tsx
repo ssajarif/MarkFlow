@@ -29,6 +29,8 @@ const SHORTCUT_GROUPS = [
   {
     title: 'Workspace & Export',
     items: [
+      { keys: 'Ctrl + Z', desc: 'Undo last edit (cell, added row, or setup change)' },
+      { keys: 'Ctrl + Shift + Z / Ctrl + Y', desc: 'Redo last undone edit' },
       { keys: 'Ctrl + D', desc: 'Download CSV immediately' },
       { keys: 'Ctrl + E', desc: 'Switch between Fast Entry and Echo Check' },
       { keys: 'Ctrl + Shift + G', desc: 'Open Full Sheet grid view' },

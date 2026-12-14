@@ -13,7 +13,8 @@ function getExportRowRange(session: SheetSession): number {
   let lastNonEmpty = -1;
   for (let r = rows.length - 1; r >= 0; r--) {
     const hasEditableData = rows[r].some((val, cIdx) => {
-      if (config.columns[cIdx]?.mode === 'sequential') return false;
+      const mode = config.columns[cIdx]?.mode;
+      if (mode === 'sequential' || mode === 'calculated') return false;
       return val.trim() !== '';
     });
     if (hasEditableData) {
@@ -21,7 +22,7 @@ function getExportRowRange(session: SheetSession): number {
       break;
     }
   }
-  // If user hasn't typed any non-sequential data yet, export all configured rows so sequential/template exports work too
+  // If user hasn't typed any non-sequential/non-calculated data yet, export all configured rows so sequential/template exports work too
   return lastNonEmpty >= 0 ? lastNonEmpty + 1 : rows.length;
 }
 
