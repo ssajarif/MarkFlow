@@ -1,5 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Download,
   FileArchive,
   FileSpreadsheet,
@@ -11,6 +16,11 @@ import {
 } from 'lucide-react';
 import { SheetSession } from '../types';
 import { validateCellValue } from '../utils/seqAndSuffix';
+import {
+  describeSheetVerificationWarnings,
+  getCellIssueKey,
+  verifySheetSession,
+} from '../utils/verification';
 
 interface SheetGridViewProps {
   session: SheetSession;
@@ -27,6 +37,10 @@ interface SheetGridViewProps {
   onExportCSV: (session: SheetSession) => void;
   onExportExcel: (session: SheetSession, format: 'xlsx' | 'xls') => Promise<void> | void;
 }
+
+type PendingGridExport =
+  | { kind: 'csv' }
+  | { kind: 'excel'; format: 'xlsx' | 'xls' };
 
 export function SheetGridView({
   session,
@@ -45,6 +59,22 @@ export function SheetGridView({
 }: SheetGridViewProps) {
   const { config, rows, rowHeaders } = session;
   const [query, setQuery] = useState('');
+  const [showColumnStats, setShowColumnStats] = useState(false);
+  const [focusedCell, setFocusedCell] = useState<{ row: number; col: number } | null>(null);
+  const [pendingFocus, setPendingFocus] = useState<{ row: number; col: number } | null>(null);
+  const [pendingExport, setPendingExport] = useState<PendingGridExport | null>(null);
+
+  const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  const summary = useMemo(() => verifySheetSession(session), [session]);
+  const warningMessages = useMemo(() => describeSheetVerificationWarnings(summary), [summary]);
+
+  // Clear pending export warning banner if sheet becomes clean or changes
+  useEffect(() => {
+    if (!summary.hasExportWarnings) {
+      setPendingExport(null);
+    }
+  }, [summary.hasExportWarnings, config.id]);
 
   const filteredRowIndices = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -59,9 +89,91 @@ export function SheetGridView({
       .map(({ i }) => i);
   }, [rows, rowHeaders, query]);
 
+  // Focus requested grid cell once visible in DOM
+  useEffect(() => {
+    if (!pendingFocus) return;
+    const key = getCellIssueKey(pendingFocus.row, pendingFocus.col);
+    const el = inputRefs.current[key];
+    if (el) {
+      el.focus();
+      try {
+        el.select();
+      } catch {
+        // ignore selection issues
+      }
+      if (typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
+      setFocusedCell(pendingFocus);
+      setPendingFocus(null);
+    }
+  }, [pendingFocus, filteredRowIndices]);
+
+  function focusGridCell(row: number, col: number) {
+    if (!filteredRowIndices.includes(row)) {
+      setQuery('');
+    }
+    setPendingFocus({ row, col });
+  }
+
+  function stepIssueList(
+    list: Array<{ row: number; col: number }>,
+    direction: 'next' | 'prev'
+  ) {
+    if (list.length === 0) return;
+    const currentIdx = focusedCell
+      ? list.findIndex((item) => item.row === focusedCell.row && item.col === focusedCell.col)
+      : -1;
+
+    if (currentIdx >= 0) {
+      const nextIdx =
+        direction === 'next'
+          ? (currentIdx + 1) % list.length
+          : (currentIdx - 1 + list.length) % list.length;
+      focusGridCell(list[nextIdx].row, list[nextIdx].col);
+      return;
+    }
+
+    const fallback = direction === 'next' ? list[0] : list[list.length - 1];
+    focusGridCell(fallback.row, fallback.col);
+  }
+
+  function jumpNextIncompleteRow() {
+    if (summary.incompleteRowIndices.length === 0) return;
+    const targets = summary.incompleteRowIndices.map((r) => {
+      const rowData = rows[r] ?? [];
+      const firstBlankCol = config.columns.findIndex((_, c) => (rowData[c] ?? '').trim() === '');
+      return { row: r, col: firstBlankCol >= 0 ? firstBlankCol : 0 };
+    });
+    stepIssueList(targets, 'next');
+  }
+
+  function requestExport(action: PendingGridExport) {
+    if (summary.hasExportWarnings) {
+      setPendingExport(action);
+      return;
+    }
+    if (action.kind === 'csv') {
+      onExportCSV(session);
+    } else {
+      void onExportExcel(session, action.format);
+    }
+  }
+
+  function confirmExportAnyway() {
+    if (!pendingExport) return;
+    const action = pendingExport;
+    setPendingExport(null);
+    if (action.kind === 'csv') {
+      onExportCSV(session);
+    } else {
+      void onExportExcel(session, action.format);
+    }
+  }
+
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 pb-16 space-y-6">
-      {/* Header & Batch Switcher */}
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 pb-16 space-y-5">
+      {/* Header & Export Buttons */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
@@ -75,7 +187,7 @@ export function SheetGridView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => onExportCSV(session)}
+            onClick={() => requestExport({ kind: 'csv' })}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
@@ -83,7 +195,7 @@ export function SheetGridView({
           </button>
           <button
             type="button"
-            onClick={() => void onExportExcel(session, 'xlsx')}
+            onClick={() => requestExport({ kind: 'excel', format: 'xlsx' })}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -91,7 +203,7 @@ export function SheetGridView({
           </button>
           <button
             type="button"
-            onClick={() => void onExportExcel(session, 'xls')}
+            onClick={() => requestExport({ kind: 'excel', format: 'xls' })}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -99,6 +211,53 @@ export function SheetGridView({
           </button>
         </div>
       </div>
+
+      {/* Export Warning Confirmation (when exporting from Full Sheet with warnings) */}
+      {pendingExport && summary.hasExportWarnings && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm export with verification issues"
+          className="p-4 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 flex flex-wrap items-start justify-between gap-3 text-xs"
+        >
+          <div className="space-y-1 text-amber-950 dark:text-amber-100">
+            <p className="font-semibold">
+              Verification issues found before exporting {pendingExport.kind === 'csv' ? 'CSV' : pendingExport.format.toUpperCase()}
+            </p>
+            <p className="text-amber-900 dark:text-amber-200">
+              This sheet currently has {warningMessages.join(', ')}. Exporting will save the sheet as entered without modifying values.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {summary.firstIssue && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = summary.firstIssue!;
+                  setPendingExport(null);
+                  focusGridCell(target.row, target.col);
+                }}
+                className="px-3 py-1.5 font-medium rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 hover:bg-amber-100/60"
+              >
+                Jump to First Issue
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={confirmExportAnyway}
+              className="px-3 py-1.5 font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              Export Anyway
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingExport(null)}
+              className="px-3 py-1.5 font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Saved Batches & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -182,6 +341,250 @@ export function SheetGridView({
         </div>
       </div>
 
+      {/* Concise Examination Verification Summary above data table */}
+      <section
+        aria-label="Sheet verification summary"
+        className={`rounded-xl border p-3.5 sm:p-4 space-y-3 text-xs ${
+          summary.invalidCells.length > 0 || summary.duplicateGroups.length > 0
+            ? 'border-amber-300 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/20'
+            : summary.blankRequiredCells.length > 0
+              ? 'border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/15'
+              : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {summary.hasExportWarnings ? (
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            )}
+            <h2 className="font-semibold text-slate-900 dark:text-slate-100">
+              Verification Summary
+            </h2>
+            {!summary.hasAnyIssues && summary.populatedRows > 0 && (
+              <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                No issues detected
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {focusedCell && (
+              <button
+                type="button"
+                onClick={() => onJumpToEntry(focusedCell.row, focusedCell.col)}
+                className="px-2.5 py-1 text-[11px] font-medium rounded-md border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100/70"
+              >
+                Edit Row {focusedCell.row + 1} in Fast Entry
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowColumnStats((v) => !v)}
+              className="text-[11px] font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 underline"
+            >
+              {showColumnStats ? 'Hide per-column counts' : 'Per-column completion'}
+            </button>
+          </div>
+        </div>
+
+        {/* Core verification metrics */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-slate-700 dark:text-slate-300 tabular-nums">
+          <span>
+            Total rows: <strong className="text-slate-900 dark:text-slate-100">{summary.totalRows}</strong>
+          </span>
+          <span>
+            Populated rows: <strong className="text-slate-900 dark:text-slate-100">{summary.populatedRows}</strong>
+          </span>
+          <span>
+            Incomplete rows:{' '}
+            <strong
+              className={
+                summary.incompleteRows > 0
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-slate-900 dark:text-slate-100'
+              }
+            >
+              {summary.incompleteRows}
+            </strong>
+          </span>
+          <span>
+            Blank required:{' '}
+            <strong
+              className={
+                summary.blankRequiredCells.length > 0
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-slate-900 dark:text-slate-100'
+              }
+            >
+              {summary.blankRequiredCells.length}
+            </strong>
+            {summary.missingRequiredIdCells.length > 0 && (
+              <span className="text-amber-700 dark:text-amber-300">
+                {' '}
+                ({summary.missingRequiredIdCells.length} missing ID
+                {summary.missingRequiredIdCells.length === 1 ? '' : 's'})
+              </span>
+            )}
+          </span>
+          <span>
+            Invalid values:{' '}
+            <strong
+              className={
+                summary.invalidCells.length > 0
+                  ? 'text-red-700 dark:text-red-400'
+                  : 'text-slate-900 dark:text-slate-100'
+              }
+            >
+              {summary.invalidCells.length}
+            </strong>
+          </span>
+          <span>
+            Duplicate IDs:{' '}
+            <strong
+              className={
+                summary.duplicateGroups.length > 0
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-slate-900 dark:text-slate-100'
+              }
+            >
+              {summary.duplicateGroups.length}
+            </strong>
+            {summary.duplicateOccurrenceCount > 0 && (
+              <span className="text-amber-700 dark:text-amber-300">
+                {' '}
+                ({summary.duplicateOccurrenceCount} rows)
+              </span>
+            )}
+          </span>
+        </div>
+
+        {/* Issue navigation controls */}
+        {(summary.invalidCells.length > 0 ||
+          summary.duplicateCells.length > 0 ||
+          summary.blankRequiredCells.length > 0 ||
+          summary.incompleteRowIndices.length > 0) && (
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/80 dark:border-slate-800/80">
+            {summary.invalidCells.length > 0 && (
+              <div className="inline-flex items-center rounded-md border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => stepIssueList(summary.invalidCells, 'prev')}
+                  aria-label="Previous invalid value"
+                  className="px-1.5 py-1 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 border-r border-red-200 dark:border-red-800"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepIssueList(summary.invalidCells, 'next')}
+                  className="inline-flex items-center gap-1 px-2 py-1 font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40"
+                >
+                  <AlertCircle className="w-3 h-3" />
+                  <span>Next Invalid ({summary.invalidCells.length})</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {summary.duplicateCells.length > 0 && (
+              <div className="inline-flex items-center rounded-md border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => stepIssueList(summary.duplicateCells, 'prev')}
+                  aria-label="Previous duplicate ID"
+                  className="px-1.5 py-1 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 border-r border-amber-200 dark:border-amber-800"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepIssueList(summary.duplicateCells, 'next')}
+                  className="inline-flex items-center gap-1 px-2 py-1 font-medium text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                >
+                  <span>Next Duplicate ({summary.duplicateGroups.length})</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {summary.blankRequiredCells.length > 0 && (
+              <button
+                type="button"
+                onClick={() => stepIssueList(summary.blankRequiredCells, 'next')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 font-medium rounded-md border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+              >
+                <span>Next Blank Required ({summary.blankRequiredCells.length})</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {summary.incompleteRowIndices.length > 0 && (
+              <button
+                type="button"
+                onClick={jumpNextIncompleteRow}
+                className="inline-flex items-center gap-1 px-2.5 py-1 font-medium rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <span>Next Incomplete Row ({summary.incompleteRows})</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Duplicate ID breakdown */}
+        {summary.duplicateGroups.length > 0 && (
+          <div className="pt-1 border-t border-amber-200/70 dark:border-amber-900/50 space-y-1">
+            <div className="text-[11px] font-medium text-amber-900 dark:text-amber-200">
+              Duplicate student IDs (case-insensitive, leading zeros preserved, outer spaces ignored):
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {summary.duplicateGroups.slice(0, 6).map((group) => (
+                <button
+                  key={`${group.colIndex}-${group.normalizedValue}`}
+                  type="button"
+                  onClick={() => focusGridCell(group.rows[0], group.colIndex)}
+                  className="px-2 py-1 rounded border border-amber-300 dark:border-amber-800 bg-white/90 dark:bg-slate-900 text-[11px] font-mono text-amber-900 dark:text-amber-200 hover:bg-amber-100/60 dark:hover:bg-amber-950/40"
+                >
+                  {group.colHeader}: &ldquo;{group.displayValues[0]}&rdquo; on rows{' '}
+                  {group.rows.map((r) => r + 1).join(', ')}
+                </button>
+              ))}
+              {summary.duplicateGroups.length > 6 && (
+                <span className="text-[11px] text-amber-800 dark:text-amber-300 self-center">
+                  +{summary.duplicateGroups.length - 6} more duplicate IDs
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Optional per-column completion counts */}
+        {showColumnStats && (
+          <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {summary.columnStats.map((colStat) => (
+              <div
+                key={colStat.colId}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 text-[11px] tabular-nums"
+              >
+                <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                  {colStat.colHeader}
+                  {colStat.isIdentifier ? ' (ID)' : ''}
+                </div>
+                <div className="text-slate-500 dark:text-slate-400">
+                  {colStat.filledCount}/{colStat.activeRowCount} filled
+                  {colStat.invalidCount > 0 ? ` · ${colStat.invalidCount} invalid` : ''}
+                  {colStat.blankRequiredCount > 0
+                    ? ` · ${colStat.blankRequiredCount} blank req`
+                    : ''}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* High-density tabular spreadsheet grid */}
       <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
         <table className="w-full border-collapse text-left">
@@ -191,7 +594,12 @@ export function SheetGridView({
               <th className="py-2.5 px-3 whitespace-nowrap">Row Header</th>
               {config.columns.map((col, cIdx) => (
                 <th key={col.id} className="py-2.5 px-3 whitespace-nowrap">
-                  {col.header || `Col ${cIdx + 1}`}
+                  <span>{col.header || `Col ${cIdx + 1}`}</span>
+                  {col.required && (
+                    <span className="ml-1 text-amber-600 dark:text-amber-400" title="Required">
+                      *
+                    </span>
+                  )}
                 </th>
               ))}
             </tr>
@@ -224,21 +632,60 @@ export function SheetGridView({
                   </td>
                   {config.columns.map((col, cIdx) => {
                     const cellVal = rowData[cIdx] ?? '';
-                    const check = validateCellValue(col, cellVal);
+                    const check = cellVal.trim() !== '' ? validateCellValue(col, cellVal) : { valid: true, message: null };
+                    const cellKey = getCellIssueKey(rIdx, cIdx);
+                    const dupMeta = summary.duplicateCellMap[cellKey];
+                    const isBlankRequired =
+                      rIdx < summary.activeRowCount &&
+                      Boolean(col.required) &&
+                      cellVal.trim() === '';
+                    const isFocused =
+                      focusedCell?.row === rIdx && focusedCell?.col === cIdx;
+
+                    const tooltipParts: string[] = [];
+                    if (!check.valid && check.message) tooltipParts.push(check.message);
+                    if (dupMeta) {
+                      tooltipParts.push(
+                        `Duplicate ID (also on row ${dupMeta.otherRows.map((r) => r + 1).join(', ')})`
+                      );
+                    }
+                    if (isBlankRequired) {
+                      tooltipParts.push('Required value missing');
+                    }
+
                     return (
                       <td key={col.id} className="py-1 px-2">
                         <input
+                          ref={(el) => {
+                            inputRefs.current[cellKey] = el;
+                          }}
                           type="text"
                           value={cellVal}
-                          title={check.message ?? undefined}
+                          title={tooltipParts.length > 0 ? tooltipParts.join(' · ') : undefined}
+                          onFocus={() => setFocusedCell({ row: rIdx, col: cIdx })}
                           onChange={(e) => onUpdateCell(rIdx, cIdx, e.target.value)}
                           aria-label={`${rowHeaders[rIdx] ?? `Row ${rIdx + 1}`} ${col.header}`}
+                          aria-invalid={!check.valid || Boolean(dupMeta) || isBlankRequired}
                           className={`w-full min-w-[90px] px-2 py-1 text-sm font-mono-tabular rounded border focus:outline-none ${
                             !check.valid
                               ? 'border-red-500 bg-red-50/50 dark:bg-red-950/30 text-red-700 dark:text-red-300'
-                              : 'border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-600 focus:bg-white dark:focus:bg-slate-950 bg-transparent text-slate-900 dark:text-slate-100'
-                          }`}
+                              : dupMeta
+                                ? 'border-amber-500 bg-amber-50/60 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200'
+                                : isBlankRequired
+                                  ? 'border-amber-400 border-dashed bg-amber-50/30 dark:bg-amber-950/15 text-slate-900 dark:text-slate-100'
+                                  : 'border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-600 focus:bg-white dark:focus:bg-slate-950 bg-transparent text-slate-900 dark:text-slate-100'
+                          } ${isFocused ? 'ring-2 ring-blue-600/60' : ''}`}
                         />
+                        {dupMeta && (
+                          <div className="mt-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400 leading-tight">
+                            Duplicate ID (rows {dupMeta.matchingRows.map((r) => r + 1).join(', ')})
+                          </div>
+                        )}
+                        {!check.valid && check.message && (
+                          <div className="mt-0.5 text-[10px] font-medium text-red-600 dark:text-red-400 leading-tight">
+                            {check.message}
+                          </div>
+                        )}
                       </td>
                     );
                   })}

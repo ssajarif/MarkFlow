@@ -437,6 +437,8 @@ export function planPresetApplication(
     if (tpl.kind === 'id') {
       matched = currentConfig.columns.find((col) => {
         if (usedColIds.has(col.id)) return false;
+        if (col.isIdentifier === true) return true;
+        if (col.isIdentifier === false) return false;
         if (isIdLikeHeader(col.header)) return true;
         return col.header.trim() === '' && (col.mode === 'sequential' || col.mode === 'suffix');
       });

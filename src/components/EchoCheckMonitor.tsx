@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { EchoSettings, SheetSession } from '../types';
 import { validateCellValue } from '../utils/seqAndSuffix';
+import { getCellIssueKey, verifySheetSession } from '../utils/verification';
 
 interface EchoCheckMonitorProps {
   session: SheetSession;
@@ -106,16 +107,22 @@ export function EchoCheckMonitor({
       ? validateCellValue(currentColConfig, editValue)
       : { valid: true, message: null };
 
+  const verification = useMemo(() => verifySheetSession(session), [session]);
+
   const invalidIndices = useMemo(() => {
     const out: number[] = [];
     items.forEach((item, idx) => {
       const colCfg = config.columns[item.colIdx];
-      if (colCfg && !validateCellValue(colCfg, item.value).valid) {
+      if (colCfg && item.value.trim() !== '' && !validateCellValue(colCfg, item.value).valid) {
         out.push(idx);
       }
     });
     return out;
   }, [items, config.columns]);
+
+  const currentDuplicateMeta = currentItem
+    ? verification.duplicateCellMap[getCellIssueKey(currentItem.rowIdx, currentItem.colIdx)]
+    : undefined;
 
   // Reliable timer-driven visual echo check loop:
   // Phase 1 (inPauseGap = false): display current item for `settings.displayMs`.
@@ -216,6 +223,14 @@ export function EchoCheckMonitor({
     setEditing(false);
   }
 
+  function jumpToPrevInvalid() {
+    if (invalidIndices.length === 0) return;
+    setIsPlaying(false);
+    setInPauseGap(false);
+    const prevBefore = [...invalidIndices].reverse().find((idx) => idx < safeIdx);
+    setCurrentIdx(prevBefore !== undefined ? prevBefore : invalidIndices[invalidIndices.length - 1]);
+  }
+
   function jumpToNextInvalid() {
     if (invalidIndices.length === 0) return;
     setIsPlaying(false);
@@ -272,13 +287,32 @@ export function EchoCheckMonitor({
               {invalidIndices.length > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={jumpToNextInvalid}
-                    className="font-medium text-red-600 dark:text-red-400 hover:underline tabular-nums"
-                  >
-                    {invalidIndices.length} invalid (Jump to next)
-                  </button>
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
+                    <button
+                      type="button"
+                      onClick={jumpToPrevInvalid}
+                      className="font-medium text-red-600 dark:text-red-400 hover:underline"
+                    >
+                      Prev invalid
+                    </button>
+                    <span className="text-slate-300 dark:text-slate-700">/</span>
+                    <button
+                      type="button"
+                      onClick={jumpToNextInvalid}
+                      className="font-medium text-red-600 dark:text-red-400 hover:underline"
+                    >
+                      Next invalid ({invalidIndices.length})
+                    </button>
+                  </span>
+                </>
+              )}
+              {verification.duplicateGroups.length > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-medium text-amber-700 dark:text-amber-400 tabular-nums">
+                    {verification.duplicateGroups.length} duplicate ID
+                    {verification.duplicateGroups.length === 1 ? '' : 's'}
+                  </span>
                 </>
               )}
             </div>
@@ -486,6 +520,12 @@ export function EchoCheckMonitor({
                 {!currentItemValidation.valid && (
                   <p role="alert" className="mt-3 text-sm font-medium text-red-600 dark:text-red-400">
                     {currentItemValidation.message}
+                  </p>
+                )}
+                {currentDuplicateMeta && (
+                  <p role="status" className="mt-3 text-sm font-medium text-amber-700 dark:text-amber-300">
+                    Duplicate ID &ldquo;{currentDuplicateMeta.displayValue}&rdquo; (also on row{' '}
+                    {currentDuplicateMeta.otherRows.map((r) => r + 1).join(', ')})
                   </p>
                 )}
               </div>

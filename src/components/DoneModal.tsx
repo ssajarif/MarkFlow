@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   CheckCircle2,
   Download,
@@ -11,6 +12,10 @@ import {
 } from 'lucide-react';
 import { SheetSession, StorageCleanupResult } from '../types';
 import { isSheetExportCurrent } from '../utils/seqAndSuffix';
+import {
+  describeSheetVerificationWarnings,
+  verifyWorkspaceSessions,
+} from '../utils/verification';
 
 interface DoneModalProps {
   open: boolean;
@@ -20,8 +25,16 @@ interface DoneModalProps {
   onExportCSV: (session: SheetSession) => void;
   onExportExcel: (session: SheetSession, format: 'xlsx' | 'xls') => Promise<void> | void;
   onExportAllExcel: () => Promise<void> | void;
+  onReviewIssue?: (sheetId: string, row: number, col: number) => void;
   onCancel: () => void;
   onConfirmFinalize: () => Promise<StorageCleanupResult> | StorageCleanupResult;
+}
+
+interface PendingConfirmedExport {
+  label: string;
+  warnings: string[];
+  reviewTarget: { sheetId: string; row: number; col: number } | null;
+  execute: () => Promise<void> | void;
 }
 
 export function DoneModal({
@@ -32,6 +45,7 @@ export function DoneModal({
   onExportCSV,
   onExportExcel,
   onExportAllExcel,
+  onReviewIssue,
   onCancel,
   onConfirmFinalize,
 }: DoneModalProps) {
@@ -40,6 +54,12 @@ export function DoneModal({
   const [finalizeError, setFinalizeError] = useState<string | null>(null);
   const [filesSavedConfirmed, setFilesSavedConfirmed] = useState(false);
   const [confirmUnexportedErase, setConfirmUnexportedErase] = useState(false);
+  const [pendingExportConfirm, setPendingExportConfirm] = useState<PendingConfirmedExport | null>(
+    null
+  );
+  const [showColumnCompletion, setShowColumnCompletion] = useState(false);
+
+  const verification = useMemo(() => verifyWorkspaceSessions(sessions), [sessions]);
 
   const allExported =
     sessions.length > 0 && sessions.every((s) => isSheetExportCurrent(s, exportedRevisions));
@@ -52,6 +72,8 @@ export function DoneModal({
     setFinalizeError(null);
     setFilesSavedConfirmed(false);
     setConfirmUnexportedErase(false);
+    setPendingExportConfirm(null);
+    setShowColumnCompletion(false);
   }, [open]);
 
   useEffect(() => {
@@ -79,6 +101,7 @@ export function DoneModal({
     setFinalizeError(null);
     setFilesSavedConfirmed(false);
     setConfirmUnexportedErase(false);
+    setPendingExportConfirm(null);
     setBusy(true);
     try {
       await fn();
@@ -89,6 +112,63 @@ export function DoneModal({
     } finally {
       setBusy(false);
     }
+  }
+
+  function requestExportAll() {
+    if (verification.hasExportWarnings) {
+      const sheetWarnings: string[] = [];
+      for (const item of verification.sheets) {
+        const msgs = describeSheetVerificationWarnings(item.summary);
+        if (msgs.length > 0) {
+          sheetWarnings.push(
+            verification.sheets.length > 1
+              ? `${item.sheetName}: ${msgs.join(', ')}`
+              : msgs.join(', ')
+          );
+        }
+      }
+      setPendingExportConfirm({
+        label: 'All Sheets (.xlsx)',
+        warnings: sheetWarnings,
+        reviewTarget: verification.firstIssue
+          ? {
+              sheetId: verification.firstIssue.sheetId,
+              row: verification.firstIssue.row,
+              col: verification.firstIssue.col,
+            }
+          : null,
+        execute: () => onExportAllExcel(),
+      });
+      return;
+    }
+    void runExportAction(() => onExportAllExcel());
+  }
+
+  function requestSingleSheetExport(
+    sheet: SheetSession,
+    format: 'csv' | 'xlsx'
+  ) {
+    const item = verification.sheets.find((s) => s.sheetId === sheet.config.id);
+    if (item && item.summary.hasExportWarnings) {
+      const warnings = describeSheetVerificationWarnings(item.summary);
+      setPendingExportConfirm({
+        label: `${sheet.config.name} (${format.toUpperCase()})`,
+        warnings,
+        reviewTarget: item.summary.firstIssue
+          ? {
+              sheetId: sheet.config.id,
+              row: item.summary.firstIssue.row,
+              col: item.summary.firstIssue.col,
+            }
+          : null,
+        execute: () =>
+          format === 'csv' ? onExportCSV(sheet) : onExportExcel(sheet, 'xlsx'),
+      });
+      return;
+    }
+    void runExportAction(() =>
+      format === 'csv' ? onExportCSV(sheet) : onExportExcel(sheet, 'xlsx')
+    );
   }
 
   async function handleFinalizeConfirmed() {
@@ -150,6 +230,132 @@ export function DoneModal({
         </div>
 
         <div className="p-6 space-y-5 text-sm text-slate-600 dark:text-slate-300 overflow-y-auto">
+          {/* Verification Summary before Export */}
+          <section
+            aria-label="Pre-export verification summary"
+            className={`p-3.5 rounded-xl border space-y-2.5 text-xs ${
+              verification.hasExportWarnings
+                ? 'border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/25'
+                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
+                {verification.hasExportWarnings ? (
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                )}
+                <span>Verification Summary</span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {verification.firstIssue && onReviewIssue && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onReviewIssue(
+                        verification.firstIssue!.sheetId,
+                        verification.firstIssue!.row,
+                        verification.firstIssue!.col
+                      )
+                    }
+                    className="px-2.5 py-1 text-[11px] font-semibold rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 hover:bg-amber-100/60"
+                  >
+                    Jump to First Issue
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowColumnCompletion((v) => !v)}
+                  className="text-[11px] font-medium text-slate-600 dark:text-slate-400 hover:underline"
+                >
+                  {showColumnCompletion ? 'Hide columns' : 'Column counts'}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1 tabular-nums text-slate-700 dark:text-slate-300">
+              <span>
+                Total rows: <strong className="text-slate-900 dark:text-slate-100">{verification.totalRows}</strong>
+              </span>
+              <span>
+                Populated: <strong className="text-slate-900 dark:text-slate-100">{verification.populatedRows}</strong>
+              </span>
+              <span>
+                Incomplete rows:{' '}
+                <strong
+                  className={
+                    verification.incompleteRows > 0
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-slate-900 dark:text-slate-100'
+                  }
+                >
+                  {verification.incompleteRows}
+                </strong>
+              </span>
+              <span>
+                Blank required:{' '}
+                <strong
+                  className={
+                    verification.blankRequiredCount > 0
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-slate-900 dark:text-slate-100'
+                  }
+                >
+                  {verification.blankRequiredCount}
+                </strong>
+                {verification.missingRequiredIdCount > 0 && (
+                  <span className="text-amber-700 dark:text-amber-300">
+                    {' '}
+                    ({verification.missingRequiredIdCount} ID)
+                  </span>
+                )}
+              </span>
+              <span>
+                Invalid values:{' '}
+                <strong
+                  className={
+                    verification.invalidCount > 0
+                      ? 'text-red-700 dark:text-red-400'
+                      : 'text-slate-900 dark:text-slate-100'
+                  }
+                >
+                  {verification.invalidCount}
+                </strong>
+              </span>
+              <span>
+                Duplicate IDs:{' '}
+                <strong
+                  className={
+                    verification.duplicateGroupCount > 0
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-slate-900 dark:text-slate-100'
+                  }
+                >
+                  {verification.duplicateGroupCount}
+                </strong>
+              </span>
+            </div>
+
+            {showColumnCompletion && (
+              <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1.5">
+                {verification.sheets.map((item) => (
+                  <div key={item.sheetId} className="text-[11px] text-slate-600 dark:text-slate-400">
+                    {verification.sheets.length > 1 && (
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 mr-1.5">
+                        {item.sheetName}:
+                      </span>
+                    )}
+                    {item.summary.columnStats
+                      .map((cs) => `${cs.colHeader}: ${cs.filledCount}/${cs.activeRowCount}`)
+                      .join(' · ')}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
           {/* Step 1: Export */}
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -164,13 +370,65 @@ export function DoneModal({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void runExportAction(() => onExportAllExcel())}
+                onClick={requestExportAll}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white disabled:opacity-50 transition-colors"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>Download All Sheets (.xlsx)</span>
               </button>
             </div>
+
+            {pendingExportConfirm && (
+              <div
+                role="alertdialog"
+                aria-label="Confirm export with verification issues"
+                className="p-3.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/85 dark:bg-amber-950/35 space-y-2.5 text-xs text-amber-950 dark:text-amber-100"
+              >
+                <p className="font-semibold">
+                  Issues detected before exporting {pendingExportConfirm.label}
+                </p>
+                <ul className="list-disc list-inside space-y-0.5 text-amber-900 dark:text-amber-200">
+                  {pendingExportConfirm.warnings.map((w, idx) => (
+                    <li key={idx}>{w}</li>
+                  ))}
+                </ul>
+                <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                  Exporting will not modify or delete any entered marks or IDs.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void runExportAction(pendingExportConfirm.execute)}
+                    className="px-3 py-1.5 font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50"
+                  >
+                    Export Anyway
+                  </button>
+                  {pendingExportConfirm.reviewTarget && onReviewIssue && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        const target = pendingExportConfirm.reviewTarget!;
+                        setPendingExportConfirm(null);
+                        onReviewIssue(target.sheetId, target.row, target.col);
+                      }}
+                      className="px-3 py-1.5 font-medium rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200"
+                    >
+                      Review Issues
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setPendingExportConfirm(null)}
+                    className="px-3 py-1.5 font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
 
             {exportError && (
               <div
@@ -190,6 +448,13 @@ export function DoneModal({
                   sheet.config.id
                 );
                 const isCurrent = sheet.config.id === activeId;
+                const sheetItem = verification.sheets.find(
+                  (s) => s.sheetId === sheet.config.id
+                );
+                const sheetWarnings = sheetItem
+                  ? describeSheetVerificationWarnings(sheetItem.summary)
+                  : [];
+
                 return (
                   <div
                     key={sheet.config.id}
@@ -206,7 +471,7 @@ export function DoneModal({
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-2 text-[11px]">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]">
                         <span className="text-slate-500 dark:text-slate-400 tabular-nums">
                           {sheet.rows.length} {sheet.rows.length === 1 ? 'row' : 'rows'}
                         </span>
@@ -227,6 +492,16 @@ export function DoneModal({
                             Not yet exported
                           </span>
                         )}
+                        {sheetWarnings.length > 0 && (
+                          <>
+                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                              ·
+                            </span>
+                            <span className="font-medium text-amber-700 dark:text-amber-400">
+                              {sheetWarnings.join(', ')}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -234,7 +509,7 @@ export function DoneModal({
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => void runExportAction(() => onExportCSV(sheet))}
+                        onClick={() => requestSingleSheetExport(sheet, 'csv')}
                         className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
                       >
                         <Download className="w-3 h-3" />
@@ -243,7 +518,7 @@ export function DoneModal({
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => void runExportAction(() => onExportExcel(sheet, 'xlsx'))}
+                        onClick={() => requestSingleSheetExport(sheet, 'xlsx')}
                         className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
                       >
                         <FileSpreadsheet className="w-3 h-3" />

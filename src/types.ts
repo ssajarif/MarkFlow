@@ -25,6 +25,9 @@ export interface ColumnConfig {
   autoAdvanceOnDigits: boolean;
   // Optional input validation
   validation?: ColumnValidation;
+  // Optional examination verification roles
+  isIdentifier?: boolean;
+  required?: boolean;
 }
 
 export interface SheetConfig {

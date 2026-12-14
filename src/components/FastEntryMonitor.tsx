@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -21,6 +21,7 @@ import {
   isAllowedKeyword,
   validateCellValue,
 } from '../utils/seqAndSuffix';
+import { getCellIssueKey, verifySheetSession } from '../utils/verification';
 
 interface FastEntryMonitorProps {
   session: SheetSession;
@@ -41,6 +42,7 @@ export function FastEntryMonitor({
   const currentRow = rows[activeRow] ?? [];
   const currentRowHeader = rowHeaders[activeRow] ?? `SL No. ${activeRow + 1}`;
   const editableCols = getEditableColumnIndices(config);
+  const verification = useMemo(() => verifySheetSession(session), [session]);
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const jumpInputRef = useRef<HTMLInputElement | null>(null);
@@ -412,10 +414,18 @@ export function FastEntryMonitor({
     moveNext(activeCol);
   }
 
+  function jumpToIssueList(list: Array<{ row: number; col: number }>) {
+    if (list.length === 0) return;
+    commitSuffixIfNeeded(activeCol);
+    const compare = (a: { row: number; col: number }, b: { row: number; col: number }) =>
+      a.row !== b.row ? a.row - b.row : a.col - b.col;
+    const after = list.find((item) => compare(item, { row: activeRow, col: activeCol }) > 0);
+    const target = after ?? list[0];
+    onSetCursor(target.row, target.col);
+  }
+
   // Progress calculation across non-sequential cells
-  const filledRowsCount = rows.filter((r) =>
-    r.some((val, idx) => config.columns[idx]?.mode !== 'sequential' && val.trim() !== '')
-  ).length;
+  const filledRowsCount = verification.populatedRows;
 
   const colCount = config.columns.length;
   const gridClass =
@@ -467,6 +477,43 @@ export function FastEntryMonitor({
           <span className="tabular-nums">{filledRowsCount} entered</span>
           <span className="hidden sm:inline" aria-hidden="true">·</span>
           <span className="hidden sm:inline">Saved locally</span>
+          {verification.invalidCells.length > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => jumpToIssueList(verification.invalidCells)}
+                className="font-medium text-red-600 dark:text-red-400 hover:underline tabular-nums"
+              >
+                {verification.invalidCells.length} invalid
+              </button>
+            </>
+          )}
+          {verification.duplicateGroups.length > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => jumpToIssueList(verification.duplicateCells)}
+                className="font-medium text-amber-700 dark:text-amber-400 hover:underline tabular-nums"
+              >
+                {verification.duplicateGroups.length} duplicate ID
+                {verification.duplicateGroups.length === 1 ? '' : 's'}
+              </button>
+            </>
+          )}
+          {verification.blankRequiredCells.length > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => jumpToIssueList(verification.blankRequiredCells)}
+                className="font-medium text-amber-700 dark:text-amber-400 hover:underline tabular-nums"
+              >
+                {verification.blankRequiredCells.length} blank req
+              </button>
+            </>
+          )}
         </div>
 
         <button
@@ -503,6 +550,12 @@ export function FastEntryMonitor({
                 : rawVal;
             const validation = validateCellValue(col, suffixDisplay);
             const hasError = !validation.valid;
+            const dupMeta = verification.duplicateCellMap[getCellIssueKey(activeRow, colIdx)];
+            const isDuplicate = Boolean(dupMeta);
+            const isBlankRequired =
+              activeRow < verification.activeRowCount &&
+              Boolean(col.required) &&
+              rawVal.trim() === '';
             const effectiveLen =
               col.mode === 'suffix'
                 ? (col.suffixPrefix?.length ?? 0) + Math.max(suffixDisplay.length, col.suffixDigits || 2)
@@ -521,9 +574,13 @@ export function FastEntryMonitor({
                 className={`group min-w-0 overflow-hidden rounded-2xl border p-3.5 sm:p-6 transition-colors cursor-text ${
                   hasError
                     ? 'border-red-600 dark:border-red-500 bg-red-50/40 dark:bg-red-950/20 ring-4 ring-red-600/15'
-                    : isActive
-                      ? 'border-blue-600 dark:border-blue-500 bg-white dark:bg-slate-900 ring-4 ring-blue-600/15 dark:ring-blue-500/20'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-700'
+                    : isDuplicate
+                      ? 'border-amber-500 dark:border-amber-500 bg-amber-50/35 dark:bg-amber-950/20 ring-4 ring-amber-500/15'
+                      : isActive
+                        ? 'border-blue-600 dark:border-blue-500 bg-white dark:bg-slate-900 ring-4 ring-blue-600/15 dark:ring-blue-500/20'
+                        : isBlankRequired
+                          ? 'border-amber-400 dark:border-amber-600 bg-amber-50/20 dark:bg-amber-950/10'
+                          : 'border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
@@ -532,12 +589,15 @@ export function FastEntryMonitor({
                     className={`text-sm font-semibold truncate ${
                       hasError
                         ? 'text-red-700 dark:text-red-400'
-                        : isActive
-                          ? 'text-blue-700 dark:text-blue-400'
-                          : 'text-slate-600 dark:text-slate-400'
+                        : isDuplicate
+                          ? 'text-amber-800 dark:text-amber-300'
+                          : isActive
+                            ? 'text-blue-700 dark:text-blue-400'
+                            : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     {col.header || `Col ${colIdx + 1}`}
+                    {col.required ? ' *' : ''}
                   </label>
 
                   {col.mode === 'sequential' && (
@@ -624,6 +684,33 @@ export function FastEntryMonitor({
                 {hasError && (
                   <p role="alert" className="mt-3 text-xs font-medium text-red-600 dark:text-red-400">
                     {validation.message}
+                  </p>
+                )}
+                {isDuplicate && dupMeta && (
+                  <p
+                    role="status"
+                    className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-300 flex flex-wrap items-center gap-x-2 gap-y-1"
+                  >
+                    <span>
+                      Duplicate ID (also in{' '}
+                      {dupMeta.otherRows.map((r) => `Row ${r + 1}`).join(', ')})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        commitSuffixIfNeeded(activeCol);
+                        onSetCursor(dupMeta.otherRows[0], colIdx);
+                      }}
+                      className="underline hover:no-underline font-semibold"
+                    >
+                      Go to Row {dupMeta.otherRows[0] + 1}
+                    </button>
+                  </p>
+                )}
+                {!hasError && !isDuplicate && isBlankRequired && (
+                  <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-400">
+                    Required field is blank
                   </p>
                 )}
               </div>

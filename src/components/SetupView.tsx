@@ -22,6 +22,7 @@ import {
   PresetApplicationPlan,
   PresetId,
 } from '../utils/seqAndSuffix';
+import { isIdentifierColumn } from '../utils/verification';
 
 interface SetupViewProps {
   session: SheetSession;
@@ -804,29 +805,51 @@ export function SetupView({
                   </div>
                 )}
 
-                {/* Optional Per-Column Validation */}
+                {/* Column Verification & Validation Options */}
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(col.validation?.enabled)}
-                      onChange={(e) => {
-                        const current: ColumnValidation = col.validation ?? {
-                          enabled: false,
-                          min: '',
-                          max: '',
-                          integerOnly: false,
-                          blockInvalidAdvance: true,
-                          allowedKeywords: [],
-                        };
-                        updateColumn(idx, {
-                          validation: { ...current, enabled: e.target.checked },
-                        });
-                      }}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-                    />
-                    <span>Enable input validation (e.g. min / max range)</span>
-                  </label>
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isIdentifierColumn(col)}
+                        onChange={(e) => updateColumn(idx, { isIdentifier: e.target.checked })}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                      />
+                      <span>Student ID / Identifier column</span>
+                    </label>
+
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(col.required)}
+                        onChange={(e) => updateColumn(idx, { required: e.target.checked })}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                      />
+                      <span>Required (flag blank cells)</span>
+                    </label>
+
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(col.validation?.enabled)}
+                        onChange={(e) => {
+                          const current: ColumnValidation = col.validation ?? {
+                            enabled: false,
+                            min: '',
+                            max: '',
+                            integerOnly: false,
+                            blockInvalidAdvance: true,
+                            allowedKeywords: [],
+                          };
+                          updateColumn(idx, {
+                            validation: { ...current, enabled: e.target.checked },
+                          });
+                        }}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                      />
+                      <span>Enable input validation (e.g. min / max range)</span>
+                    </label>
+                  </div>
 
                   {col.validation?.enabled && (
                     <div className="space-y-3">

@@ -226,6 +226,8 @@ function validateAndMigrateColumn(
         ? obj.autoAdvanceOnDigits
         : fallback.autoAdvanceOnDigits,
     validation,
+    ...(typeof obj.isIdentifier === 'boolean' ? { isIdentifier: obj.isIdentifier } : {}),
+    ...(typeof obj.required === 'boolean' ? { required: obj.required } : {}),
   };
 }
 

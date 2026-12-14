@@ -66,6 +66,10 @@ import {
 } from './utils/storage';
 import { migrateLegacyWorkspace, rotateVaultPassword } from './utils/vaultLifecycle';
 import {
+  describeSheetVerificationWarnings,
+  verifySheetSession,
+} from './utils/verification';
+import {
   downloadWorkspaceBackup,
   parseAndValidateWorkspaceBackup,
   readBackupFileText,
@@ -109,6 +113,11 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const [erasedNotice, setErasedNotice] = useState(false);
+  const [pendingTopBarExport, setPendingTopBarExport] = useState<{
+    session: SheetSession;
+    format: 'csv' | 'xlsx' | 'xls';
+    warnings: string[];
+  } | null>(null);
 
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [passwordModalMode, setPasswordModalMode] = useState<PasswordModalMode>('create');
@@ -467,6 +476,38 @@ export default function App() {
       throw err;
     }
   }, []);
+
+  const handleGuardedTopBarExportCSV = useCallback(
+    (targetSession: SheetSession) => {
+      const summary = verifySheetSession(targetSession);
+      if (summary.hasExportWarnings) {
+        setPendingTopBarExport({
+          session: targetSession,
+          format: 'csv',
+          warnings: describeSheetVerificationWarnings(summary),
+        });
+        return;
+      }
+      handleExportCSV(targetSession);
+    },
+    [handleExportCSV]
+  );
+
+  const handleGuardedTopBarExportExcel = useCallback(
+    async (targetSession: SheetSession, format: 'xlsx' | 'xls') => {
+      const summary = verifySheetSession(targetSession);
+      if (summary.hasExportWarnings) {
+        setPendingTopBarExport({
+          session: targetSession,
+          format,
+          warnings: describeSheetVerificationWarnings(summary),
+        });
+        return;
+      }
+      await handleExportExcel(targetSession, format);
+    },
+    [handleExportExcel]
+  );
 
   // Unlock encrypted workspace
   const handleUnlockWorkspace = useCallback(async (password: string) => {
@@ -1167,7 +1208,7 @@ export default function App() {
       if (mod && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         try {
-          handleExportCSV(activeSession);
+          handleGuardedTopBarExportCSV(activeSession);
         } catch {
           // error state already set in handleExportCSV
         }
@@ -1202,7 +1243,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [vaultStatus, activeSession, handleExportCSV, handleLockWorkspace, handleModeChange, mode]);
+  }, [vaultStatus, activeSession, handleGuardedTopBarExportCSV, handleLockWorkspace, handleModeChange, mode]);
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
@@ -1219,8 +1260,8 @@ export default function App() {
           setPasswordModalOpen(true);
         }}
         onLockWorkspace={() => void handleLockWorkspace(false)}
-        onExportCSV={handleExportCSV}
-        onExportExcel={handleExportExcel}
+        onExportCSV={handleGuardedTopBarExportCSV}
+        onExportExcel={handleGuardedTopBarExportExcel}
         onBackupWorkspace={handleBackupWorkspace}
         onTriggerRestoreBackup={handleTriggerRestoreBackup}
         session={activeSession}
@@ -1492,9 +1533,78 @@ export default function App() {
         onExportCSV={handleExportCSV}
         onExportExcel={handleExportExcel}
         onExportAllExcel={handleExportAllExcel}
+        onReviewIssue={(sheetId, row, col) => {
+          setActiveId(sheetId);
+          setSessions((prevList) =>
+            prevList.map((s) => (s.config.id === sheetId ? setSessionCursor(s, row, col) : s))
+          );
+          setDoneOpen(false);
+          setMode('grid');
+        }}
         onCancel={() => setDoneOpen(false)}
         onConfirmFinalize={handleConfirmFinalizeErase}
       />
+
+      {pendingTopBarExport && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-4"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Confirm export with verification issues"
+          onClick={() => setPendingTopBarExport(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl p-5 space-y-4 text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Issues detected before exporting {pendingTopBarExport.format.toUpperCase()}
+              </h2>
+              <p className="text-slate-600 dark:text-slate-300">
+                <strong>{pendingTopBarExport.session.config.name}</strong> has{' '}
+                {pendingTopBarExport.warnings.join(', ')}. Exporting will save the current data without modifying any values.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingTopBarExport(null)}
+                className="px-3 py-1.5 font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const s = pendingTopBarExport.session;
+                  setPendingTopBarExport(null);
+                  setActiveId(s.config.id);
+                  setMode('grid');
+                }}
+                className="px-3 py-1.5 font-medium rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200"
+              >
+                Review in Full Sheet
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const { session: target, format } = pendingTopBarExport;
+                  setPendingTopBarExport(null);
+                  if (format === 'csv') {
+                    handleExportCSV(target);
+                  } else {
+                    void handleExportExcel(target, format);
+                  }
+                }}
+                className="px-3 py-1.5 font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white"
+              >
+                Export Anyway
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
