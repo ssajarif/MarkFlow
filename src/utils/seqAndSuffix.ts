@@ -1,4 +1,4 @@
-import { ColumnConfig, SheetConfig, SheetSession } from '../types';
+import { ColumnConfig, ColumnMode, SheetConfig, SheetSession } from '../types';
 import { recalculateSessionCalculatedColumns } from './calculations';
 
 export function makeId(): string {
@@ -730,17 +730,27 @@ export function setSessionCursor(prev: SheetSession, row: number, col: number): 
   };
 }
 
-export function appendSessionRow(prev: SheetSession, focusNewRow = true): SheetSession {
+export function appendSessionRow(
+  prev: SheetSession,
+  focusNewRow = true,
+  targetCol?: number
+): SheetSession {
   const nextIndex = prev.rows.length;
   const newRow = createPopulatedRow(prev.config.columns, nextIndex);
   const newHeader = generateRowHeader(prev.config, nextIndex);
   const firstEditable = getFirstEditableColumnIndex(prev.config);
+  const resolvedCol =
+    targetCol !== undefined &&
+    targetCol >= 0 &&
+    targetCol < prev.config.columns.length
+      ? targetCol
+      : firstEditable;
   return recalculateSessionCalculatedColumns({
     ...prev,
     rows: [...prev.rows, newRow],
     rowHeaders: [...prev.rowHeaders, newHeader],
     activeRow: focusNewRow ? nextIndex : prev.activeRow,
-    activeCol: focusNewRow ? firstEditable : prev.activeCol,
+    activeCol: focusNewRow ? resolvedCol : prev.activeCol,
     updatedAt: Date.now(),
     revision: (prev.revision ?? 0) + 1,
   });
@@ -804,6 +814,88 @@ export function getEditableColumnIndices(config: SheetConfig): number[] {
 export function getFirstEditableColumnIndex(config: SheetConfig): number {
   const indices = getEditableColumnIndices(config);
   return indices[0] ?? 0;
+}
+
+export interface FastEntryColumnSelectionOverride {
+  selected: boolean;
+  modeWhenSet: ColumnMode;
+}
+
+export type FastEntrySelectionOverrides = Record<string, FastEntryColumnSelectionOverride>;
+
+export function isColumnEligibleForFastEntry(col: ColumnConfig): boolean {
+  return col.mode !== 'calculated';
+}
+
+export function getDefaultColumnSelectionForFastEntry(col: ColumnConfig): boolean {
+  return col.mode !== 'sequential';
+}
+
+export function isColumnSelectedForFastEntry(
+  col: ColumnConfig,
+  overrides: FastEntrySelectionOverrides = {}
+): boolean {
+  if (!isColumnEligibleForFastEntry(col)) return false;
+  const override = overrides[col.id];
+  if (!override) {
+    return getDefaultColumnSelectionForFastEntry(col);
+  }
+  return override.selected;
+}
+
+export function reconcileFastEntrySelectionOverrides(
+  columns: ColumnConfig[],
+  prev: FastEntrySelectionOverrides
+): FastEntrySelectionOverrides {
+  const byId = new Map(columns.map((c) => [c.id, c]));
+  const next: FastEntrySelectionOverrides = {};
+  for (const [colId, override] of Object.entries(prev)) {
+    const col = byId.get(colId);
+    if (!col || !isColumnEligibleForFastEntry(col)) continue;
+    // Preserve explicit overrides; if column switched FROM sequential without opting in, drop stale sequential state
+    if (override.modeWhenSet === 'sequential' && col.mode !== 'sequential' && !override.selected) {
+      continue;
+    }
+    // If column returned to the current mode's natural default after switching modes, drop redundant entry
+    if (override.selected === getDefaultColumnSelectionForFastEntry(col) && override.modeWhenSet === col.mode) {
+      continue;
+    }
+    next[colId] = override;
+  }
+  return next;
+}
+
+export function toggleFastEntryColumnSelection(
+  prev: FastEntrySelectionOverrides,
+  col: ColumnConfig
+): FastEntrySelectionOverrides {
+  if (!isColumnEligibleForFastEntry(col)) return prev;
+  const currentlySelected = isColumnSelectedForFastEntry(col, prev);
+  const nextSelected = !currentlySelected;
+  const defaultSelected = getDefaultColumnSelectionForFastEntry(col);
+  const next = { ...prev };
+  if (nextSelected === defaultSelected) {
+    delete next[col.id];
+  } else {
+    next[col.id] = {
+      selected: nextSelected,
+      modeWhenSet: col.mode,
+    };
+  }
+  return next;
+}
+
+export function getSelectedFastEntryColumnIndices(
+  config: SheetConfig,
+  overrides: FastEntrySelectionOverrides = {}
+): number[] {
+  const indices: number[] = [];
+  config.columns.forEach((col, idx) => {
+    if (isColumnSelectedForFastEntry(col, overrides)) {
+      indices.push(idx);
+    }
+  });
+  return indices;
 }
 
 export function createInitialSession(): SheetSession {

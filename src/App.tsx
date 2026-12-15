@@ -56,6 +56,8 @@ import {
   appendSessionRow,
   applyConfigToSession,
   createInitialSession,
+  FastEntrySelectionOverrides,
+  reconcileFastEntrySelectionOverrides,
   recordExportedRevisions,
   resetSessionEnteredData,
   setSessionCursor,
@@ -154,6 +156,10 @@ export default function App() {
   const [restoreParseError, setRestoreParseError] = useState<string | null>(null);
   const [restoreActionError, setRestoreActionError] = useState<string | null>(null);
   const [historyMap, setHistoryMap] = useState<WorkspaceHistoryMap>({});
+  const [fastEntrySelections, setFastEntrySelections] = useState<
+    Record<string, FastEntrySelectionOverrides>
+  >({});
+  const [keypadMinimized, setKeypadMinimized] = useState(false);
 
   // Refs for cryptographic material & synchronized state
   const historyMapRef = useRef<WorkspaceHistoryMap>({});
@@ -399,6 +405,8 @@ export default function App() {
 
     setSessions([]);
     setActiveId('');
+    setFastEntrySelections({});
+    setKeypadMinimized(false);
     setEchoSettings({ ...DEFAULT_ECHO_SETTINGS });
     setExportedRevisions({});
     setImportOpen(false);
@@ -609,6 +617,8 @@ export default function App() {
 
       setSessions(payload.sessions);
       setActiveId(restoredActive.config.id);
+      setFastEntrySelections({});
+      setKeypadMinimized(false);
       setEchoSettings(payload.echoSettings);
       setSecuritySettings(payload.securitySettings);
       setExportedRevisions({});
@@ -657,6 +667,8 @@ export default function App() {
     pendingRestoreRef.current = null;
     setSessions([]);
     setActiveId('');
+    setFastEntrySelections({});
+    setKeypadMinimized(false);
     setUnlockError(null);
     setCorruptedReason(undefined);
     setLegacyCleanupWarning(null);
@@ -950,9 +962,9 @@ export default function App() {
   }, []);
 
   const handleAddRow = useCallback(
-    (focusNewRow = true) => {
+    (focusNewRow = true, targetCol?: number) => {
       updateActiveSession(
-        (prev) => appendSessionRow(prev, focusNewRow),
+        (prev) => appendSessionRow(prev, focusNewRow, targetCol),
         {
           kind: 'row_add',
           label: 'Add row',
@@ -964,6 +976,7 @@ export default function App() {
 
   const handleApplySetup = useCallback(
     (nextConfig: SheetConfig, forceRefillSequential: boolean, navigateToEntry = true) => {
+      const sheetId = activeIdRef.current;
       updateActiveSession(
         (prev) => applyConfigToSession(prev, nextConfig, forceRefillSequential),
         {
@@ -971,6 +984,14 @@ export default function App() {
           label: 'Update sheet setup',
         }
       );
+      setFastEntrySelections((prev) => {
+        const existing = prev[sheetId];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          [sheetId]: reconcileFastEntrySelectionOverrides(nextConfig.columns, existing),
+        };
+      });
       if (navigateToEntry) {
         setMode('entry');
       }
@@ -1086,6 +1107,8 @@ export default function App() {
 
     setSessions([]);
     setActiveId('');
+    setFastEntrySelections({});
+    setKeypadMinimized(false);
     setEchoSettings({ ...DEFAULT_ECHO_SETTINGS });
     setSecuritySettings({ ...DEFAULT_SECURITY_SETTINGS });
     setExportedRevisions({});
@@ -1326,6 +1349,8 @@ export default function App() {
 
         setSessions(restoredPayload.sessions);
         setActiveId(restoredActive.config.id);
+        setFastEntrySelections({});
+        setKeypadMinimized(false);
         setEchoSettings(restoredPayload.echoSettings);
         setSecuritySettings(restoredPayload.securitySettings);
         setExportedRevisions({});
@@ -1473,7 +1498,7 @@ export default function App() {
     vaultStatus === 'none' && !welcomeDismissed && !erasedNotice;
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[var(--bg-page)] text-[var(--text-primary)] transition-colors">
+    <div className="min-h-screen overflow-x-clip bg-[var(--bg-page)] text-[var(--text-primary)] transition-colors">
       <TopBar
         mode={mode}
         onChangeMode={handleModeChange}
@@ -1652,6 +1677,16 @@ export default function App() {
               onSetCursor={handleSetCursor}
               onAddRow={handleAddRow}
               onOpenEchoCheck={() => setMode('echo')}
+              selectionOverrides={fastEntrySelections[activeSession.config.id] ?? {}}
+              onChangeSelectionOverrides={(next) => {
+                const sid = activeSession.config.id;
+                setFastEntrySelections((prev) => ({
+                  ...prev,
+                  [sid]: next,
+                }));
+              }}
+              keypadMinimized={keypadMinimized}
+              onToggleKeypadMinimized={setKeypadMinimized}
             />
           )}
 

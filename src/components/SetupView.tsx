@@ -1545,17 +1545,9 @@ export function SetupView({
             )}
 
             <div className="pt-3 border-t border-[var(--border-rowhdr)] flex flex-col gap-2.5 text-sm">
-              <label className="inline-flex items-center gap-2.5 text-[var(--text-primary)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={config.skipSequentialInEntry}
-                  onChange={(e) =>
-                    setConfig({ ...config, skipSequentialInEntry: e.target.checked })
-                  }
-                  className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
-                />
-                <span>Skip auto-sequential columns during fast entry (jump straight to score cells)</span>
-              </label>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Auto-sequential columns are unchecked by default during Fast Entry and can be checked or unchecked individually on the Fast Entry page.
+              </p>
 
               <label className="inline-flex items-center gap-2.5 text-[var(--text-primary)] cursor-pointer">
                 <input

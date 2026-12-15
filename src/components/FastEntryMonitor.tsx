@@ -5,6 +5,8 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  ChevronDown,
+  ChevronUp,
   CornerDownLeft,
   Delete,
   Eye,
@@ -16,11 +18,15 @@ import {
   combineSuffixValue,
   extractRawSuffixInput,
   extractSuffixPart,
+  FastEntrySelectionOverrides,
   formatSuffixDisplay,
-  getEditableColumnIndices,
-  getFirstEditableColumnIndex,
+  getSelectedFastEntryColumnIndices,
   isAllowedKeyword,
+  isColumnEligibleForFastEntry,
+  isColumnSelectedForFastEntry,
+  reconcileFastEntrySelectionOverrides,
   reconcileKeypadKeywords,
+  toggleFastEntryColumnSelection,
   validateCellValue,
 } from '../utils/seqAndSuffix';
 import {
@@ -33,8 +39,12 @@ interface FastEntryMonitorProps {
   session: SheetSession;
   onUpdateCell: (row: number, col: number, value: string) => void;
   onSetCursor: (row: number, col: number) => void;
-  onAddRow: (focusNewRow?: boolean) => void;
+  onAddRow: (focusNewRow?: boolean, targetCol?: number) => void;
   onOpenEchoCheck: () => void;
+  selectionOverrides?: FastEntrySelectionOverrides;
+  onChangeSelectionOverrides?: (next: FastEntrySelectionOverrides) => void;
+  keypadMinimized?: boolean;
+  onToggleKeypadMinimized?: (minimized: boolean) => void;
 }
 
 export function FastEntryMonitor({
@@ -43,15 +53,67 @@ export function FastEntryMonitor({
   onSetCursor,
   onAddRow,
   onOpenEchoCheck,
+  selectionOverrides,
+  onChangeSelectionOverrides,
+  keypadMinimized,
+  onToggleKeypadMinimized,
 }: FastEntryMonitorProps) {
   const { config, rows, rowHeaders, activeRow, activeCol } = session;
   const currentRow = rows[activeRow] ?? [];
   const currentRowHeader = rowHeaders[activeRow] ?? `SL No. ${activeRow + 1}`;
-  const editableCols = getEditableColumnIndices(config);
   const verification = useMemo(() => verifySheetSession(session), [session]);
+
+  const [localSelectionOverrides, setLocalSelectionOverrides] =
+    useState<FastEntrySelectionOverrides>({});
+  const rawOverrides = selectionOverrides ?? localSelectionOverrides;
+  const reconciledOverrides = useMemo(
+    () => reconcileFastEntrySelectionOverrides(config.columns, rawOverrides),
+    [config.columns, rawOverrides]
+  );
+
+  // Clean up local selection overrides if columns are added/removed/changed
+  useEffect(() => {
+    if (selectionOverrides !== undefined) return;
+    if (JSON.stringify(reconciledOverrides) !== JSON.stringify(localSelectionOverrides)) {
+      setLocalSelectionOverrides(reconciledOverrides);
+    }
+  }, [selectionOverrides, reconciledOverrides, localSelectionOverrides]);
+
+  const setOverrides = (next: FastEntrySelectionOverrides) => {
+    if (onChangeSelectionOverrides) {
+      onChangeSelectionOverrides(next);
+    } else {
+      setLocalSelectionOverrides(next);
+    }
+  };
+
+  const eligibleColumns = useMemo(
+    () =>
+      config.columns
+        .map((col, idx) => ({ col, idx }))
+        .filter(({ col }) => isColumnEligibleForFastEntry(col)),
+    [config.columns]
+  );
+
+  const selectedCols = useMemo(
+    () => getSelectedFastEntryColumnIndices(config, reconciledOverrides),
+    [config, reconciledOverrides]
+  );
+  const selectedColSet = useMemo(() => new Set(selectedCols), [selectedCols]);
+
+  const [localKeypadMinimized, setLocalKeypadMinimized] = useState(false);
+  const isKeypadMinimized = keypadMinimized ?? localKeypadMinimized;
+  const setKeypadMinimized = (next: boolean) => {
+    if (onToggleKeypadMinimized) {
+      onToggleKeypadMinimized(next);
+    } else {
+      setLocalKeypadMinimized(next);
+    }
+  };
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const jumpInputRef = useRef<HTMLInputElement | null>(null);
+  const suppressBlurCommitRef = useRef(false);
 
   const [jumpOpen, setJumpOpen] = useState(false);
   const [jumpValue, setJumpValue] = useState('');
@@ -95,13 +157,22 @@ export function FastEntryMonitor({
       suffixRawRef.current = nextRaw;
       setSuffixRaw(nextRaw);
     }
-  }, [activeRow, activeCol, config.id, activeCellValue, activeColConfig?.mode, activeColConfig?.suffixPrefix, activeColConfig?.suffixDigits, activeColConfig?.suffixZeroPad]);
+  }, [
+    activeRow,
+    activeCol,
+    config.id,
+    activeCellValue,
+    activeColConfig?.mode,
+    activeColConfig?.suffixPrefix,
+    activeColConfig?.suffixDigits,
+    activeColConfig?.suffixZeroPad,
+  ]);
 
   // Synchronously focus the active cell before paint so rapid keystrokes are never dropped
   useLayoutEffect(() => {
-    if (jumpOpen) return;
+    if (jumpOpen || selectedCols.length === 0) return;
     const el = inputRefs.current[activeCol];
-    if (el && document.activeElement !== el) {
+    if (el && !el.readOnly && document.activeElement !== el) {
       el.focus({ preventScroll: true });
       const len = el.value.length;
       try {
@@ -110,7 +181,7 @@ export function FastEntryMonitor({
         // ignore selection errors on unsupported input types
       }
     }
-  }, [activeRow, activeCol, jumpOpen, config.columns.length]);
+  }, [activeRow, activeCol, jumpOpen, config.columns.length, selectedCols.length]);
 
   // Listen for Ctrl+G to jump to row
   useEffect(() => {
@@ -157,6 +228,7 @@ export function FastEntryMonitor({
   }
 
   function moveNext(fromCol: number) {
+    if (selectedCols.length === 0) return;
     if (isBlockedByValidation(fromCol)) {
       const el = inputRefs.current[fromCol];
       el?.focus();
@@ -164,45 +236,43 @@ export function FastEntryMonitor({
       return;
     }
     commitSuffixIfNeeded(fromCol);
-    const posInEditable = editableCols.indexOf(fromCol);
-    if (posInEditable >= 0 && posInEditable < editableCols.length - 1) {
-      onSetCursor(activeRow, editableCols[posInEditable + 1]);
+    const posInSelected = selectedCols.indexOf(fromCol);
+    if (posInSelected >= 0 && posInSelected < selectedCols.length - 1) {
+      onSetCursor(activeRow, selectedCols[posInSelected + 1]);
       return;
     }
-    // If not in editable list (e.g. user clicked a sequential cell manually), go to next col
-    if (posInEditable === -1 && fromCol < config.columns.length - 1) {
-      const nextEditable = editableCols.find((c) => c > fromCol);
-      if (nextEditable !== undefined) {
-        onSetCursor(activeRow, nextEditable);
+    if (posInSelected === -1) {
+      const nextSelected = selectedCols.find((c) => c > fromCol);
+      if (nextSelected !== undefined) {
+        onSetCursor(activeRow, nextSelected);
         return;
       }
     }
-    // Advance to next row
-    const firstCol = getFirstEditableColumnIndex(config);
+    const firstCol = selectedCols[0];
     if (activeRow + 1 < rows.length) {
       onSetCursor(activeRow + 1, firstCol);
     } else {
-      onAddRow(true);
+      onAddRow(true, firstCol);
     }
   }
 
   function movePrevious(fromCol: number) {
+    if (selectedCols.length === 0) return;
     commitSuffixIfNeeded(fromCol);
-    const posInEditable = editableCols.indexOf(fromCol);
-    if (posInEditable > 0) {
-      onSetCursor(activeRow, editableCols[posInEditable - 1]);
+    const posInSelected = selectedCols.indexOf(fromCol);
+    if (posInSelected > 0) {
+      onSetCursor(activeRow, selectedCols[posInSelected - 1]);
       return;
     }
-    if (posInEditable === -1 && fromCol > 0) {
-      const prevEditable = [...editableCols].reverse().find((c) => c < fromCol);
-      if (prevEditable !== undefined) {
-        onSetCursor(activeRow, prevEditable);
+    if (posInSelected === -1) {
+      const prevSelected = [...selectedCols].reverse().find((c) => c < fromCol);
+      if (prevSelected !== undefined) {
+        onSetCursor(activeRow, prevSelected);
         return;
       }
     }
-    // Move to previous row's last editable column
     if (activeRow > 0) {
-      const lastCol = editableCols[editableCols.length - 1] ?? config.columns.length - 1;
+      const lastCol = selectedCols[selectedCols.length - 1];
       onSetCursor(activeRow - 1, lastCol);
     }
   }
@@ -216,29 +286,90 @@ export function FastEntryMonitor({
   }
 
   function jumpToLatestRow() {
+    if (selectedCols.length === 0) return;
     commitSuffixIfNeeded(activeCol);
     const lastRowIndex = Math.max(0, rows.length - 1);
     if (activeRow >= lastRowIndex) return;
-    const targetCol = editableCols.includes(activeCol)
-      ? activeCol
-      : getFirstEditableColumnIndex(config);
+    const targetCol = selectedColSet.has(activeCol) ? activeCol : selectedCols[0];
     onSetCursor(lastRowIndex, targetCol);
   }
+
+  function handleToggleColumnSelection(colIdx: number, col: ColumnConfig) {
+    const nextOverrides = toggleFastEntryColumnSelection(reconciledOverrides, col);
+    setOverrides(nextOverrides);
+
+    const nextSelected = getSelectedFastEntryColumnIndices(config, nextOverrides);
+    if (nextSelected.length === 0) {
+      commitSuffixIfNeeded(activeCol);
+      return;
+    }
+
+    if (colIdx === activeCol && !nextSelected.includes(colIdx)) {
+      commitSuffixIfNeeded(activeCol);
+      const nextTarget = nextSelected.find((c) => c > colIdx) ?? nextSelected[0];
+      onSetCursor(activeRow, nextTarget);
+    } else if (selectedCols.length === 0 && nextSelected.includes(colIdx)) {
+      onSetCursor(activeRow, colIdx);
+    }
+  }
+
+  // Stable union of keypad keywords across all non-calculated columns in the sheet
+  const sheetKeypadKeywords = useMemo(() => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const col of config.columns) {
+      if (col.mode === 'calculated' || !col.validation?.enabled) continue;
+      const colKeywords = reconcileKeypadKeywords(
+        col.validation.allowedKeywords,
+        col.validation.keypadKeywords
+      );
+      for (const kw of colKeywords) {
+        const lower = kw.toLowerCase();
+        if (!seen.has(lower)) {
+          seen.add(lower);
+          out.push(kw);
+        }
+      }
+    }
+    return out;
+  }, [config.columns]);
+
+  const activeKeypadKeywords = useMemo(
+    () =>
+      activeColConfig?.mode !== 'calculated' && activeColConfig?.validation?.enabled
+        ? reconcileKeypadKeywords(
+            activeColConfig.validation.allowedKeywords,
+            activeColConfig.validation.keypadKeywords
+          )
+        : [],
+    [activeColConfig]
+  );
+
+  const activeKeywordByLower = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const kw of activeKeypadKeywords) {
+      map.set(kw.toLowerCase(), kw);
+    }
+    return map;
+  }, [activeKeypadKeywords]);
 
   function handleInsertKeypadKeyword(kw: string) {
     const colCfg = config.columns[activeCol];
     if (!colCfg || colCfg.mode === 'calculated') return;
+    const canonicalKw = activeKeywordByLower.get(kw.toLowerCase());
+    if (!canonicalKw) return;
+
     if (colCfg.mode === 'suffix') {
-      suffixRawRef.current = kw;
-      setSuffixRaw(kw);
+      suffixRawRef.current = canonicalKw;
+      setSuffixRaw(canonicalKw);
     }
-    onUpdateCell(activeRow, activeCol, kw);
+    onUpdateCell(activeRow, activeCol, canonicalKw);
     requestAnimationFrame(() => {
       const el = inputRefs.current[activeCol];
       if (el) {
         el.focus({ preventScroll: true });
         try {
-          el.setSelectionRange(kw.length, kw.length);
+          el.setSelectionRange(canonicalKw.length, canonicalKw.length);
         } catch {
           // ignore
         }
@@ -268,24 +399,28 @@ export function FastEntryMonitor({
       clampedRaw.length >= maxDigits &&
       prevLen < maxDigits
     ) {
-      if (isBlockedByValidation(colIdx, clampedRaw)) {
+      if (selectedCols.length === 0 || isBlockedByValidation(colIdx, clampedRaw)) {
         return;
       }
-      const posInEditable = editableCols.indexOf(colIdx);
-      if (posInEditable >= 0 && posInEditable < editableCols.length - 1) {
-        onSetCursor(activeRow, editableCols[posInEditable + 1]);
+      const posInSelected = selectedCols.indexOf(colIdx);
+      if (posInSelected >= 0 && posInSelected < selectedCols.length - 1) {
+        onSetCursor(activeRow, selectedCols[posInSelected + 1]);
       } else {
-        const firstCol = getFirstEditableColumnIndex(config);
+        const firstCol = selectedCols[0];
         if (activeRow + 1 < rows.length) {
           onSetCursor(activeRow + 1, firstCol);
         } else {
-          onAddRow(true);
+          onAddRow(true, firstCol);
         }
       }
     }
   }
 
-  function handleCellKeyDown(e: React.KeyboardEvent<HTMLInputElement>, colIdx: number, colCfg: ColumnConfig) {
+  function handleCellKeyDown(
+    e: React.KeyboardEvent<HTMLInputElement>,
+    colIdx: number,
+    colCfg: ColumnConfig
+  ) {
     if (e.key === 'Enter' || e.key === 'Tab') {
       e.preventDefault();
       if (e.shiftKey) {
@@ -377,6 +512,9 @@ export function FastEntryMonitor({
       const curRaw = suffixRawRef.current;
       const maxDigits = Math.max(1, colCfg.suffixDigits || 1);
       const prevDisplay = formatSuffixDisplay(colCfg, curRaw);
+      const allowAlphaKeywords =
+        Boolean(colCfg.validation?.enabled) &&
+        (colCfg.validation?.allowedKeywords?.length ?? 0) > 0;
 
       let nextRaw = '';
       if (nextRawInput === '') {
@@ -388,19 +526,24 @@ export function FastEntryMonitor({
         nextRawInput.startsWith(prevDisplay)
       ) {
         const ch = nextRawInput.slice(-1);
-        nextRaw = (curRaw + ch).slice(-maxDigits);
+        const allowFull =
+          allowAlphaKeywords && (/[a-zA-Z]/.test(ch) || /[a-zA-Z]/.test(curRaw));
+        nextRaw = allowFull ? curRaw + ch : (curRaw + ch).slice(-maxDigits);
       } else if (
         nextRawInput.length === prevDisplay.length + 1 &&
         nextRawInput.endsWith(prevDisplay)
       ) {
         const ch = nextRawInput[0];
-        nextRaw = (curRaw + ch).slice(-maxDigits);
+        const allowFull =
+          allowAlphaKeywords && (/[a-zA-Z]/.test(ch) || /[a-zA-Z]/.test(curRaw));
+        nextRaw = allowFull ? curRaw + ch : (curRaw + ch).slice(-maxDigits);
       } else if (nextRawInput.length < prevDisplay.length) {
         const deletedCount = prevDisplay.length - nextRawInput.length;
         nextRaw = curRaw.slice(0, Math.max(0, curRaw.length - deletedCount));
       } else {
         const stripped = extractSuffixPart(colCfg, nextRawInput.trim());
-        nextRaw = stripped.slice(-maxDigits);
+        const allowFull = allowAlphaKeywords && /[a-zA-Z]/.test(stripped);
+        nextRaw = allowFull ? stripped : stripped.slice(-maxDigits);
       }
 
       updateSuffixRaw(colIdx, colCfg, nextRaw);
@@ -458,6 +601,38 @@ export function FastEntryMonitor({
     moveNext(activeCol);
   }
 
+  function handleToggleNativeKeyboard() {
+    const next = !useSystemKeyboard;
+    setUseSystemKeyboard(next);
+    if (next) {
+      const targetCol = selectedColSet.has(activeCol)
+        ? activeCol
+        : (selectedCols[0] ?? activeCol);
+      if (targetCol !== activeCol && selectedCols.length > 0) {
+        commitSuffixIfNeeded(activeCol);
+        onSetCursor(activeRow, targetCol);
+      }
+      const el = inputRefs.current[targetCol];
+      if (el && !el.readOnly) {
+        // Synchronously switch inputMode to 'text' inside the user tap so mobile browsers open the native alphabetic keyboard immediately
+        el.inputMode = 'text';
+        el.setAttribute('inputmode', 'text');
+        if (document.activeElement === el) {
+          suppressBlurCommitRef.current = true;
+          el.blur();
+          suppressBlurCommitRef.current = false;
+        }
+        el.focus({ preventScroll: true });
+        const len = el.value.length;
+        try {
+          el.setSelectionRange(len, len);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
   function jumpToIssueList(list: Array<{ row: number; col: number }>) {
     if (list.length === 0) return;
     commitSuffixIfNeeded(activeCol);
@@ -500,94 +675,159 @@ export function FastEntryMonitor({
   }
 
   const mobileNumpadActive = isMobile && !useSystemKeyboard;
-  const activeKeypadKeywords =
-    activeColConfig?.mode !== 'calculated' && activeColConfig?.validation?.enabled
-      ? reconcileKeypadKeywords(
-          activeColConfig.validation.allowedKeywords,
-          activeColConfig.validation.keypadKeywords
-        )
-      : [];
 
   return (
-    <main className="min-h-[calc(100dvh-5.25rem)] md:min-h-[calc(100dvh-3.5rem)] flex flex-col justify-between max-w-6xl mx-auto px-3 sm:px-6 py-3 sm:py-10 gap-2.5 sm:gap-0">
-      {/* Top quiet unboxed metadata bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-[var(--text-muted)]">
-          <span className="font-medium text-[var(--text-primary)]">{config.name}</span>
-          <span aria-hidden="true">·</span>
-          <span className="tabular-nums">
-            Row {activeRow + 1} of {rows.length}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="tabular-nums">{filledRowsCount} entered</span>
-          <span className="hidden sm:inline" aria-hidden="true">·</span>
-          <span className="hidden sm:inline">Saved locally</span>
-          {verification.invalidCells.length > 0 && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={() => jumpToIssueList(verification.invalidCells)}
-                className="font-medium text-red-600 dark:text-red-400 hover:underline tabular-nums"
-              >
-                {verification.invalidCells.length} invalid
-              </button>
-            </>
-          )}
-          {verification.calculationErrors.length > 0 && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={() => jumpToIssueList(verification.calculationErrors)}
-                className="font-medium text-red-600 dark:text-red-400 hover:underline tabular-nums"
-              >
-                {verification.calculationErrors.length} calc error
-                {verification.calculationErrors.length === 1 ? '' : 's'}
-              </button>
-            </>
-          )}
-          {verification.duplicateGroups.length > 0 && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={() => jumpToIssueList(verification.duplicateCells)}
-                className="font-medium text-amber-700 dark:text-amber-400 hover:underline tabular-nums"
-              >
-                {verification.duplicateGroups.length} duplicate ID
-                {verification.duplicateGroups.length === 1 ? '' : 's'}
-              </button>
-            </>
-          )}
-          {verification.blankRequiredCells.length > 0 && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={() => jumpToIssueList(verification.blankRequiredCells)}
-                className="font-medium text-amber-700 dark:text-amber-400 hover:underline tabular-nums"
-              >
-                {verification.blankRequiredCells.length} missing req
-              </button>
-            </>
-          )}
+    <main className="min-h-[calc(100dvh-9rem)] md:min-h-[calc(100dvh-4.25rem)] flex flex-col justify-between max-w-6xl mx-auto px-3 sm:px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:py-8 gap-3">
+      {/* Top quiet metadata + per-column selection bar */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-[var(--text-muted)]">
+            <span className="font-medium text-[var(--text-primary)]">{config.name}</span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">
+              Row {activeRow + 1} of {rows.length}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">{filledRowsCount} entered</span>
+            <span className="hidden sm:inline" aria-hidden="true">
+              ·
+            </span>
+            <span className="hidden sm:inline">Saved locally</span>
+            {verification.invalidCells.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => jumpToIssueList(verification.invalidCells)}
+                  className="font-medium text-red-600 dark:text-red-400 hover:underline tabular-nums"
+                >
+                  {verification.invalidCells.length} invalid
+                </button>
+              </>
+            )}
+            {verification.calculationErrors.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => jumpToIssueList(verification.calculationErrors)}
+                  className="font-medium text-red-600 dark:text-red-400 hover:underline tabular-nums"
+                >
+                  {verification.calculationErrors.length} calc error
+                  {verification.calculationErrors.length === 1 ? '' : 's'}
+                </button>
+              </>
+            )}
+            {verification.duplicateGroups.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => jumpToIssueList(verification.duplicateCells)}
+                  className="font-medium text-amber-700 dark:text-amber-400 hover:underline tabular-nums"
+                >
+                  {verification.duplicateGroups.length} duplicate ID
+                  {verification.duplicateGroups.length === 1 ? '' : 's'}
+                </button>
+              </>
+            )}
+            {verification.blankRequiredCells.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => jumpToIssueList(verification.blankRequiredCells)}
+                  className="font-medium text-amber-700 dark:text-amber-400 hover:underline tabular-nums"
+                >
+                  {verification.blankRequiredCells.length} missing req
+                </button>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenEchoCheck}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-blue-700 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Echo Check (Ctrl+E)</span>
+            <span className="sm:hidden">Echo Check</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenEchoCheck}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-blue-700 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Echo Check (Ctrl+E)</span>
-          <span className="sm:hidden">Echo Check</span>
-        </button>
+        {/* Per-column Fast Entry navigation selection */}
+        {eligibleColumns.length > 0 && (
+          <section
+            aria-label="Fast entry column selection"
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                Entry columns
+              </span>
+              <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                {selectedCols.length} of {eligibleColumns.length} selected · Unchecked columns are skipped
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              {eligibleColumns.map(({ col, idx }) => {
+                const checked = isColumnSelectedForFastEntry(col, reconciledOverrides);
+                const colLabel = col.header.trim() || `Column ${idx + 1}`;
+                return (
+                  <button
+                    key={col.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checked}
+                    onClick={() => handleToggleColumnSelection(idx, col)}
+                    className={`inline-flex items-center gap-2 min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer select-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                      checked
+                        ? 'border-blue-600/40 bg-blue-50/55 dark:bg-blue-950/30 text-[var(--text-primary)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`w-4 h-4 rounded border inline-flex items-center justify-center shrink-0 transition-colors ${
+                        checked
+                          ? 'bg-blue-600 border-blue-600 text-white'
+                          : 'bg-[var(--bg-input)] border-[var(--border-strong)]'
+                      }`}
+                    >
+                      {checked && (
+                        <svg viewBox="0 0 12 12" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2">
+                          <polyline points="2.5 6 5 8.5 9.5 3.5" />
+                        </svg>
+                      )}
+                    </span>
+                    <span className="whitespace-nowrap">{colLabel}</span>
+                    {col.mode === 'sequential' && (
+                      <span className="text-[10px] text-[var(--text-muted)] font-normal whitespace-nowrap">
+                        (Auto)
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedCols.length === 0 && (
+              <p
+                role="alert"
+                className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-950/40 px-2.5 py-1.5 text-xs font-medium text-amber-900 dark:text-amber-200"
+              >
+                No columns selected for Fast Entry. Please select at least one column before proceeding.
+              </p>
+            )}
+          </section>
+        )}
       </div>
 
       {/* Focal Anchor: Single Current Row in Giant Characters */}
-      <section className="my-auto py-1 sm:py-12">
-        <div className="mb-3 sm:mb-6 flex items-baseline justify-between gap-4">
+      <section className="my-auto py-1 sm:py-8">
+        <div className="mb-3 sm:mb-5 flex items-baseline justify-between gap-4">
           <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
             {currentRowHeader}
           </h1>
@@ -599,6 +839,7 @@ export function FastEntryMonitor({
         <div className={`grid ${gridClass} gap-3 sm:gap-5`}>
           {config.columns.map((col, colIdx) => {
             const isCalculated = col.mode === 'calculated';
+            const isSelectedInEntry = isCalculated || selectedColSet.has(colIdx);
             const isActive = colIdx === activeCol;
             const rawVal = currentRow[colIdx] ?? '';
             const suffixDisplay =
@@ -619,7 +860,8 @@ export function FastEntryMonitor({
               rawVal.trim() === '';
             const effectiveLen =
               col.mode === 'suffix'
-                ? (col.suffixPrefix?.length ?? 0) + Math.max(suffixDisplay.length, col.suffixDigits || 2)
+                ? (col.suffixPrefix?.length ?? 0) +
+                  Math.max(suffixDisplay.length, col.suffixDigits || 2)
                 : Math.max(rawVal.length, 1);
             const cellTextClass = getCellTextClass(effectiveLen);
 
@@ -635,7 +877,7 @@ export function FastEntryMonitor({
                 className={`group min-w-0 overflow-hidden rounded-2xl border p-3.5 sm:p-6 transition-colors ${
                   isCalculated ? 'cursor-default border-dashed' : 'cursor-text'
                 } ${
-                    hasError
+                  hasError
                     ? 'border-red-600 dark:border-red-500 bg-red-50/40 dark:bg-red-950/20 ring-4 ring-red-600/15'
                     : isCalculated
                       ? 'border-[var(--border-strong)] bg-[var(--bg-surface-alt)]'
@@ -645,7 +887,9 @@ export function FastEntryMonitor({
                           ? 'border-blue-600 dark:border-blue-500 bg-[var(--bg-input)] ring-4 ring-blue-600/15 dark:ring-blue-500/20 shadow-xs'
                           : isBlankRequired
                             ? 'border-amber-400 dark:border-amber-600 bg-amber-50/20 dark:bg-amber-950/10'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
+                            : !isSelectedInEntry
+                              ? 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)]/75 opacity-80 hover:border-[var(--border-strong)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
@@ -665,42 +909,49 @@ export function FastEntryMonitor({
                     {col.required && !isCalculated ? ' *' : ''}
                   </label>
 
-                  {col.mode === 'sequential' && (
-                    <span className="text-xs text-[var(--text-muted)] whitespace-nowrap shrink-0">
-                      Auto
-                    </span>
-                  )}
-                  {col.mode === 'calculated' && (
-                    <span
-                      title={describeCalculationSummary(col, config.columns)}
-                      className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-subtle)] whitespace-nowrap shrink-0"
-                    >
-                      Calc · {describeCalculationOperation(col.calculation?.operation ?? 'sum')}
-                    </span>
-                  )}
-                  {col.mode === 'suffix' && (
-                    <span
-                      title={
-                        col.suffixPrefix
-                          ? `Prefix "${col.suffixPrefix}" repeats automatically — enter only the last ${col.suffixDigits} digits`
-                          : `Enter the last ${col.suffixDigits} digits`
-                      }
-                      className="text-xs text-[var(--text-muted)] whitespace-nowrap shrink-0"
-                    >
-                      Last {col.suffixDigits}
-                    </span>
-                  )}
-                  {col.mode === 'standard' && col.validation?.enabled && (
-                    <span className="text-xs text-[var(--text-muted)] whitespace-nowrap shrink-0 tabular-nums">
-                      {col.validation.min && col.validation.max
-                        ? `${col.validation.min}–${col.validation.max}`
-                        : col.validation.max
-                          ? `≤ ${col.validation.max}`
-                          : col.validation.min
-                            ? `≥ ${col.validation.min}`
-                            : 'Num'}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!isCalculated && !isSelectedInEntry && (
+                      <span className="text-[11px] text-[var(--text-muted)] whitespace-nowrap">
+                        Skipped
+                      </span>
+                    )}
+                    {col.mode === 'sequential' && (
+                      <span className="text-xs text-[var(--text-muted)] whitespace-nowrap shrink-0">
+                        Auto
+                      </span>
+                    )}
+                    {col.mode === 'calculated' && (
+                      <span
+                        title={describeCalculationSummary(col, config.columns)}
+                        className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-subtle)] whitespace-nowrap shrink-0"
+                      >
+                        Calc · {describeCalculationOperation(col.calculation?.operation ?? 'sum')}
+                      </span>
+                    )}
+                    {col.mode === 'suffix' && (
+                      <span
+                        title={
+                          col.suffixPrefix
+                            ? `Prefix "${col.suffixPrefix}" repeats automatically — enter only the last ${col.suffixDigits} digits`
+                            : `Enter the last ${col.suffixDigits} digits`
+                        }
+                        className="text-xs text-[var(--text-muted)] whitespace-nowrap shrink-0"
+                      >
+                        Last {col.suffixDigits}
+                      </span>
+                    )}
+                    {col.mode === 'standard' && col.validation?.enabled && (
+                      <span className="text-xs text-[var(--text-muted)] whitespace-nowrap shrink-0 tabular-nums">
+                        {col.validation.min && col.validation.max
+                          ? `${col.validation.min}–${col.validation.max}`
+                          : col.validation.max
+                            ? `≤ ${col.validation.max}`
+                            : col.validation.min
+                              ? `≥ ${col.validation.min}`
+                              : 'Num'}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {isCalculated ? (
@@ -747,7 +998,7 @@ export function FastEntryMonitor({
                         }}
                         data-cell-editor="true"
                         type="text"
-                        inputMode={mobileNumpadActive ? 'none' : 'numeric'}
+                        inputMode={mobileNumpadActive ? 'none' : 'text'}
                         autoComplete="off"
                         spellCheck={false}
                         value={suffixDisplay}
@@ -759,7 +1010,9 @@ export function FastEntryMonitor({
                           }
                         }}
                         onBlur={() => {
-                          if (isActive) commitSuffixIfNeeded(colIdx);
+                          if (isActive && !suppressBlurCommitRef.current) {
+                            commitSuffixIfNeeded(colIdx);
+                          }
                         }}
                         onChange={(e) => handleCellChange(colIdx, col, e.target.value)}
                         onKeyDown={(e) => handleCellKeyDown(e, colIdx, col)}
@@ -782,7 +1035,7 @@ export function FastEntryMonitor({
                     }}
                     data-cell-editor="true"
                     type="text"
-                    inputMode={mobileNumpadActive ? 'none' : col.mode === 'suffix' ? 'text' : 'decimal'}
+                    inputMode={mobileNumpadActive ? 'none' : 'text'}
                     autoComplete="off"
                     spellCheck={false}
                     value={col.mode === 'suffix' ? suffixDisplay : rawVal}
@@ -837,181 +1090,237 @@ export function FastEntryMonitor({
         </div>
       </section>
 
-      {/* Mobile-Only Onscreen Numpad */}
-      <section className="md:hidden space-y-2.5 pt-2 pb-[env(safe-area-inset-bottom)]" aria-label="Onscreen number pad">
-        {/* Compact row controls above numpad */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => moveRow(-1)}
-              disabled={activeRow === 0}
-              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-            >
-              <ArrowUp className="w-3.5 h-3.5" />
-              <span>Prev</span>
-            </button>
-            <button
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => moveRow(1)}
-              disabled={activeRow >= rows.length - 1}
-              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-            >
-              <ArrowDown className="w-3.5 h-3.5" />
-              <span>Next</span>
-            </button>
-            <button
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={jumpToLatestRow}
-              disabled={activeRow >= rows.length - 1}
-              aria-label="Jump to latest row"
-              title="Jump to last row"
-              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-            >
-              <ArrowDownToLine className="w-3.5 h-3.5" />
-              <span>Latest</span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => onAddRow(true)}
-              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Row</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const next = !useSystemKeyboard;
-                setUseSystemKeyboard(next);
-                if (next) {
-                  requestAnimationFrame(() => inputRefs.current[activeCol]?.focus());
-                }
-              }}
-              aria-pressed={useSystemKeyboard}
-              title="Switch between onscreen numeric pad and full device keyboard"
-              className={`inline-flex items-center gap-1 min-h-[40px] px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                useSystemKeyboard
-                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
-              }`}
-            >
-              <Keyboard className="w-3.5 h-3.5" />
-              <span>{useSystemKeyboard ? 'Numpad' : 'ABC'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Custom keypad keyword buttons (available in both Numpad and ABC modes when configured for active column) */}
-        {activeKeypadKeywords.length > 0 && (
-          <div
-            className="flex flex-wrap items-center gap-1.5 pt-0.5"
-            aria-label="Onscreen keypad keyword shortcuts"
+      {/* Mobile-Only Sticky & Minimizable Onscreen Numpad */}
+      {isKeypadMinimized ? (
+        <section
+          className="md:hidden sticky bottom-2 z-20 flex justify-end pb-[env(safe-area-inset-bottom)] pointer-events-none"
+          aria-label="Onscreen number pad"
+        >
+          <button
+            type="button"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => setKeypadMinimized(false)}
+            aria-label="Show keypad"
+            aria-expanded={false}
+            className="pointer-events-auto inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 backdrop-blur-md text-[var(--text-primary)] shadow-lg hover:bg-[var(--bg-subtle)] active:scale-[0.98] transition-all touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
-            {activeKeypadKeywords.map((kw) => (
+            <Keyboard className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span>Show Keypad</span>
+            <ChevronUp className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+          </button>
+        </section>
+      ) : (
+        <section
+          className="md:hidden sticky bottom-0 z-20 -mx-1 px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] rounded-t-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-[0_-6px_24px_-8px_rgba(0,0,0,0.16)] space-y-2"
+          aria-label="Onscreen number pad"
+        >
+          {/* Compact row controls + ABC toggle + Minimize button */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1">
               <button
-                key={kw}
                 type="button"
                 onPointerDown={(e) => e.preventDefault()}
-                onClick={() => handleInsertKeypadKeyword(kw)}
-                className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.97] transition-all touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                onClick={() => moveRow(-1)}
+                disabled={activeRow === 0}
+                className="inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
-                {kw}
+                <ArrowUp className="w-3.5 h-3.5" />
+                <span>Prev</span>
               </button>
-            ))}
+              <button
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => moveRow(1)}
+                disabled={activeRow >= rows.length - 1}
+                className="inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <ArrowDown className="w-3.5 h-3.5" />
+                <span>Next</span>
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={jumpToLatestRow}
+                disabled={activeRow >= rows.length - 1 || selectedCols.length === 0}
+                aria-label="Jump to latest row"
+                title="Jump to last row"
+                className="inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <ArrowDownToLine className="w-3.5 h-3.5" />
+                <span>Latest</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => onAddRow(true, selectedCols[0])}
+                disabled={selectedCols.length === 0}
+                className="inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Row</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleNativeKeyboard}
+                aria-pressed={useSystemKeyboard}
+                title="Switch between onscreen numeric pad and full device keyboard"
+                className={`inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                  useSystemKeyboard
+                    ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-secondary)]'
+                }`}
+              >
+                <Keyboard className="w-3.5 h-3.5" />
+                <span>{useSystemKeyboard ? 'Numpad' : 'ABC'}</span>
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => setKeypadMinimized(true)}
+                aria-label="Minimize keypad"
+                aria-expanded={true}
+                title="Minimize keypad"
+                className="inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+                <span className="sr-only sm:not-sr-only">Hide</span>
+              </button>
+            </div>
           </div>
-        )}
 
-        {!useSystemKeyboard && (
-          <div className="grid grid-cols-4 grid-rows-4 gap-2 select-none touch-manipulation">
-            {['7', '8', '9'].map((digit) => (
+          {/* Stable Custom Keyword Buttons (reserved fixed slot across all columns) */}
+          {sheetKeypadKeywords.length > 0 && (
+            <div
+              className="flex flex-wrap items-center gap-1.5 pt-0.5"
+              aria-label="Onscreen keypad keyword shortcuts"
+            >
+              {sheetKeypadKeywords.map((kw) => {
+                const canonicalActiveKw = activeKeywordByLower.get(kw.toLowerCase());
+                const isSupported =
+                  Boolean(canonicalActiveKw) && activeColConfig?.mode !== 'calculated';
+                return (
+                  <button
+                    key={kw}
+                    type="button"
+                    disabled={!isSupported}
+                    aria-disabled={!isSupported}
+                    onPointerDown={(e) => {
+                      if (!isSupported) return;
+                      e.preventDefault();
+                    }}
+                    onClick={() => {
+                      if (isSupported && canonicalActiveKw) {
+                        handleInsertKeypadKeyword(canonicalActiveKw);
+                      }
+                    }}
+                    title={
+                      isSupported
+                        ? `Insert ${canonicalActiveKw}`
+                        : `${kw} is not configured for this column`
+                    }
+                    className={`min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                      isSupported
+                        ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.97]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)] opacity-45 cursor-not-allowed'
+                    }`}
+                  >
+                    {kw}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {!useSystemKeyboard && (
+            <div className="grid grid-cols-4 grid-rows-4 gap-2 select-none touch-manipulation">
+              {['7', '8', '9'].map((digit) => (
+                <button
+                  key={digit}
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => handleNumpadChar(digit)}
+                  className="min-h-[54px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
+                >
+                  {digit}
+                </button>
+              ))}
+
               <button
-                key={digit}
                 type="button"
                 onPointerDown={(e) => e.preventDefault()}
-                onClick={() => handleNumpadChar(digit)}
-                className="min-h-[56px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
+                onClick={handleNumpadBackspace}
+                aria-label="Backspace"
+                className="row-span-2 min-h-[116px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform flex flex-col items-center justify-center gap-1"
               >
-                {digit}
+                <Delete className="w-6 h-6" />
+                <span className="text-[11px] font-medium">Back</span>
               </button>
-            ))}
 
-            <button
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={handleNumpadBackspace}
-              aria-label="Backspace"
-              className="row-span-2 min-h-[120px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform flex flex-col items-center justify-center gap-1"
-            >
-              <Delete className="w-6 h-6" />
-              <span className="text-[11px] font-medium">Back</span>
-            </button>
+              {['4', '5', '6'].map((digit) => (
+                <button
+                  key={digit}
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => handleNumpadChar(digit)}
+                  className="min-h-[54px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
+                >
+                  {digit}
+                </button>
+              ))}
 
-            {['4', '5', '6'].map((digit) => (
+              {['1', '2', '3'].map((digit) => (
+                <button
+                  key={digit}
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => handleNumpadChar(digit)}
+                  className="min-h-[54px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
+                >
+                  {digit}
+                </button>
+              ))}
+
               <button
-                key={digit}
                 type="button"
                 onPointerDown={(e) => e.preventDefault()}
-                onClick={() => handleNumpadChar(digit)}
-                className="min-h-[56px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
+                onClick={handleNumpadEnter}
+                aria-label="Enter"
+                className="row-span-2 min-h-[116px] rounded-xl bg-blue-700 dark:bg-blue-600 text-white active:bg-blue-800 dark:active:bg-blue-500 active:scale-[0.97] transition-transform flex flex-col items-center justify-center gap-1 shadow-sm"
               >
-                {digit}
+                <CornerDownLeft className="w-6 h-6" />
+                <span className="text-xs font-semibold">Enter</span>
               </button>
-            ))}
 
-            {['1', '2', '3'].map((digit) => (
               <button
-                key={digit}
                 type="button"
                 onPointerDown={(e) => e.preventDefault()}
-                onClick={() => handleNumpadChar(digit)}
-                className="min-h-[56px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
+                onClick={() => handleNumpadChar('0')}
+                className="col-span-2 min-h-[54px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
               >
-                {digit}
+                0
               </button>
-            ))}
 
-            <button
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={handleNumpadEnter}
-              aria-label="Enter"
-              className="row-span-2 min-h-[120px] rounded-xl bg-blue-700 dark:bg-blue-600 text-white active:bg-blue-800 dark:active:bg-blue-500 active:scale-[0.97] transition-transform flex flex-col items-center justify-center gap-1 shadow-sm"
-            >
-              <CornerDownLeft className="w-6 h-6" />
-              <span className="text-xs font-semibold">Enter</span>
-            </button>
+              <button
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => handleNumpadChar('.')}
+                className="min-h-[54px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
+              >
+                .
+              </button>
+            </div>
+          )}
 
-            <button
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => handleNumpadChar('0')}
-              className="col-span-2 min-h-[56px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
-            >
-              0
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => handleNumpadChar('.')}
-              className="min-h-[56px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
-            >
-              .
-            </button>
-          </div>
-        )}
-        <p className="text-[11px] text-[var(--text-muted)]">
-          Tap ABC for full device keyboard · Enter advances to the next cell
-        </p>
-      </section>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {useSystemKeyboard
+              ? 'Device keyboard active · Tap Numpad to return to onscreen numbers'
+              : 'Tap ABC for full device keyboard · Enter advances to the next cell'}
+          </p>
+        </section>
+      )}
 
       {/* Desktop Bottom Row Controls & Shortcut Hint */}
       <footer className="hidden md:block space-y-4 pt-4 border-t border-[var(--border-subtle)]">
@@ -1040,7 +1349,7 @@ export function FastEntryMonitor({
             <button
               type="button"
               onClick={jumpToLatestRow}
-              disabled={activeRow >= rows.length - 1}
+              disabled={activeRow >= rows.length - 1 || selectedCols.length === 0}
               aria-label="Jump to latest row"
               title="Jump to last row"
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
@@ -1088,7 +1397,8 @@ export function FastEntryMonitor({
             <button
               type="button"
               onClick={() => movePrevious(activeCol)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0"
+              disabled={selectedCols.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Prev Cell</span>
@@ -1097,7 +1407,8 @@ export function FastEntryMonitor({
             <button
               type="button"
               onClick={() => moveNext(activeCol)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0"
+              disabled={selectedCols.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
             >
               <span>Next Cell</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -1105,8 +1416,9 @@ export function FastEntryMonitor({
 
             <button
               type="button"
-              onClick={() => onAddRow(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0"
+              onClick={() => onAddRow(true, selectedCols[0])}
+              disabled={selectedCols.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Row</span>

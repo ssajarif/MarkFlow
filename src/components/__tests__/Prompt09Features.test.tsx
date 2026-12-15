@@ -408,10 +408,13 @@ describe('Prompt 09: Theme System/Light/Dark, Custom Keypad Keywords, Latest But
     const studentIdInput = screen.getByLabelText(/Student ID/i) as HTMLInputElement;
     expect(studentIdInput.value).toBe('Absent');
 
-    // Switch to Column 1 (Mark): has allowedKeywords ['Absent', 'Cancelled'], keypadKeywords: [] -> ZERO buttons!
+    // Switch to Column 1 (Mark): has allowedKeywords ['Absent', 'Cancelled'], keypadKeywords: [] -> Absent button stays in same slot but disabled!
     const markInput = screen.getByLabelText(/^Mark$/i) as HTMLInputElement;
     fireEvent.focus(markInput);
-    expect(within(keypadSection).queryByRole('button', { name: /^Absent$/i })).not.toBeInTheDocument();
+    const disabledAbsentBtn = within(keypadSection).getByRole('button', { name: /^Absent$/i });
+    expect(disabledAbsentBtn).toBeDisabled();
+    fireEvent.click(disabledAbsentBtn);
+    expect(markInput.value).toBe('85');
     expect(within(keypadSection).queryByRole('button', { name: /^Cancelled$/i })).not.toBeInTheDocument();
 
     // Test ABC (system keyboard) mode STILL renders selected keypad keywords when active column selects them
