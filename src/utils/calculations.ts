@@ -32,6 +32,63 @@ export function parseStrictNumericValue(raw: string): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+export function resolveSourceCellNumber(
+  col: ColumnConfig,
+  rawCell: string,
+  colHeader: string
+): { value: number | null; errorMessage: string | null } {
+  const trimmed = rawCell.trim();
+  if (!trimmed) {
+    return { value: null, errorMessage: null };
+  }
+
+  // Guardrail 1: Always parse strict numbers before checking keyword mappings
+  const strict = parseStrictNumericValue(trimmed);
+  if (strict !== null) {
+    return { value: strict, errorMessage: null };
+  }
+
+  // Guardrail 2: Only apply keyword mappings when validation is enabled and keyword is active
+  const rule = col.validation;
+  const activeKeywords = new Set(
+    rule?.enabled
+      ? (rule.allowedKeywords ?? [])
+          .map((kw) => kw.trim().toLowerCase())
+          .filter((kw) => kw.length > 0)
+      : []
+  );
+  const norm = trimmed.toLowerCase();
+
+  if (!rule?.enabled || !activeKeywords.has(norm)) {
+    return {
+      value: null,
+      errorMessage: `Cannot calculate: non-numeric value "${trimmed}" in ${colHeader}. Add it as an Allowed Keyword with a numeric value in Setup if intentional.`,
+    };
+  }
+
+  const kvMap = rule.keywordValues;
+  let mapped: number | undefined;
+  if (kvMap) {
+    if (Object.prototype.hasOwnProperty.call(kvMap, norm)) {
+      mapped = kvMap[norm];
+    } else {
+      const matchedEntry = Object.entries(kvMap).find(
+        ([k]) => k.trim().toLowerCase() === norm
+      );
+      mapped = matchedEntry?.[1];
+    }
+  }
+
+  if (typeof mapped === 'number' && Number.isFinite(mapped)) {
+    return { value: mapped, errorMessage: null };
+  }
+
+  return {
+    value: null,
+    errorMessage: `Cannot calculate: allowed keyword "${trimmed}" in ${colHeader} has no numeric value for calculations — assign one in Setup.`,
+  };
+}
+
 export function formatCalculatedNumber(value: number, decimalPlaces?: number | null): string {
   if (!Number.isFinite(value)) return '';
   if (typeof decimalPlaces === 'number' && Number.isInteger(decimalPlaces) && decimalPlaces >= 0 && decimalPlaces <= 6) {
@@ -307,16 +364,15 @@ export function evaluateSheetCalculations(session: SheetSession): SheetCalculati
         }
 
         const rawCell = row[srcIdx] ?? '';
-        if (rawCell.trim() === '') {
-          continue; // blank cells do not count as zero
-        }
-
-        const parsed = parseStrictNumericValue(rawCell);
-        if (parsed === null) {
-          invalidSourceMessage = `Cannot calculate: non-numeric value "${rawCell.trim()}" in ${srcHeader}`;
+        const resolved = resolveSourceCellNumber(srcCol, rawCell, srcHeader);
+        if (resolved.errorMessage) {
+          invalidSourceMessage = resolved.errorMessage;
           break;
         }
-        validEntries.push({ value: parsed, srcId });
+        if (resolved.value === null) {
+          continue; // blank cells do not count as zero
+        }
+        validEntries.push({ value: resolved.value, srcId });
       }
 
       if (invalidSourceMessage) {

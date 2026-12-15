@@ -190,6 +190,29 @@ function validateAndMigrateColumn(
         `${sheetLabel}: column ${idx + 1} has invalid allowedKeywords.`
       );
     }
+    let keywordValues: Record<string, number> | undefined;
+    if (rawValidation.keywordValues !== undefined) {
+      if (!isPlainRecord(rawValidation.keywordValues)) {
+        throw new VaultCorruptedError(
+          `${sheetLabel}: column ${idx + 1} has invalid keywordValues.`
+        );
+      }
+      const normalizedMap: Record<string, number> = {};
+      for (const [k, v] of Object.entries(rawValidation.keywordValues)) {
+        if (typeof v !== 'number' || !Number.isFinite(v)) {
+          throw new VaultCorruptedError(
+            `${sheetLabel}: column ${idx + 1} has invalid numeric value for keyword "${k}".`
+          );
+        }
+        const normKey = k.trim().toLowerCase();
+        if (normKey) {
+          normalizedMap[normKey] = v;
+        }
+      }
+      if (Object.keys(normalizedMap).length > 0) {
+        keywordValues = normalizedMap;
+      }
+    }
     validation = {
       enabled: Boolean(rawValidation.enabled),
       min: typeof rawValidation.min === 'string' ? rawValidation.min : '',
@@ -202,6 +225,7 @@ function validateAndMigrateColumn(
       allowedKeywords: Array.isArray(rawValidation.allowedKeywords)
         ? rawValidation.allowedKeywords.map((k) => String(k ?? '').trim()).filter(Boolean)
         : [],
+      ...(keywordValues ? { keywordValues } : {}),
     };
   }
 

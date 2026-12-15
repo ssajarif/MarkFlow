@@ -177,4 +177,59 @@ describe('Calculated Columns + Undo/Redo UI Integration', () => {
     )) as HTMLInputElement;
     expect(restoredCalcInput.value).toBe('31');
   });
+
+  it('lets users assign numeric values to Allowed Text Keywords in Setup and guides them when unmapped or typed incorrectly', async () => {
+    await unlockFreshWorkspace();
+
+    // Configure Total (col 4) as Calculated sum(Part A, Part B)
+    const calcButtons = screen.getAllByRole('button', { name: /^Calculated$/i });
+    fireEvent.click(calcButtons[3]);
+    fireEvent.click(screen.getByLabelText('Part A'));
+    fireEvent.click(screen.getByLabelText('Part B'));
+
+    // Enable input validation on Part B (3rd checkbox: Student ID, Part A, Part B)
+    const validationCheckboxes = screen.getAllByLabelText(/Enable input validation/i);
+    fireEvent.click(validationCheckboxes[2]);
+
+    // Keyword numeric inputs do not appear until a keyword is added
+    expect(screen.queryByLabelText(/Numeric value for Part B keyword/i)).not.toBeInTheDocument();
+
+    // Add "Absent" as an allowed keyword on Part B without assigning a numeric value yet
+    const keywordInputs = screen.getAllByPlaceholderText(/e\.g\. Absent, Cancelled, Expelled/i);
+    fireEvent.change(keywordInputs[0], { target: { value: 'Absent' } });
+
+    const absentNumInput = screen.getByLabelText(
+      /Numeric value for Part B keyword Absent/i
+    ) as HTMLInputElement;
+    expect(absentNumInput.value).toBe('');
+
+    // Start Fast Entry and enter Part A = 20, Part B = Absent -> triggers Setup reminder for unmapped keyword
+    fireEvent.click(screen.getAllByRole('button', { name: /Start Fast Entry/i })[0]);
+    fireEvent.change(screen.getByLabelText(/Part A/i), { target: { value: '20' } });
+    fireEvent.change(screen.getByLabelText(/Part B/i), { target: { value: 'Absent' } });
+
+    expect((screen.getByLabelText(/Total/i) as HTMLInputElement).value).toBe('');
+    expect(
+      screen.getByText(/allowed keyword "Absent" in Part B has no numeric value for calculations — assign one in Setup/i)
+    ).toBeInTheDocument();
+
+    // Go back to Setup and assign numeric value 0 to Absent
+    fireEvent.click(screen.getAllByRole('button', { name: /^Setup$/i })[0]);
+    const setupAbsentNumInput = await screen.findByLabelText(
+      /Numeric value for Part B keyword Absent/i
+    );
+    fireEvent.change(setupAbsentNumInput, { target: { value: '0' } });
+
+    // Return to Fast Entry -> Total now resolves 20 + 0 = 20 cleanly
+    fireEvent.click(screen.getAllByRole('button', { name: /^Fast Entry$/i })[0]);
+    expect((screen.getByLabelText(/Total/i) as HTMLInputElement).value).toBe('20');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Typing an unexpected typo still fails loudly with reminder
+    fireEvent.change(screen.getByLabelText(/Part B/i), { target: { value: '12a' } });
+    expect((screen.getByLabelText(/Total/i) as HTMLInputElement).value).toBe('');
+    expect(
+      screen.getByText(/Cannot calculate: non-numeric value "12a" in Part B/i)
+    ).toBeInTheDocument();
+  });
 });

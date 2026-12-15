@@ -18,6 +18,7 @@ import {
   SheetSession,
 } from '../types';
 import {
+  STRICT_DECIMAL_REGEX,
   createDefaultCalculation,
   describeCalculationSummary,
   wouldCreateCalculationCycle,
@@ -104,6 +105,38 @@ export function SetupView({
       .split(',')
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
+  }
+
+  function getUniqueNonNumericKeywords(keywords: string[]): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of keywords) {
+      const trimmed = raw.trim();
+      if (!trimmed || STRICT_DECIMAL_REGEX.test(trimmed)) continue;
+      const norm = trimmed.toLowerCase();
+      if (seen.has(norm)) continue;
+      seen.add(norm);
+      out.push(trimmed);
+    }
+    return out;
+  }
+
+  function pruneKeywordValues(
+    current: Record<string, number> | undefined,
+    activeKeywords: string[]
+  ): Record<string, number> | undefined {
+    if (!current) return undefined;
+    const validNorms = new Set(
+      getUniqueNonNumericKeywords(activeKeywords).map((k) => k.toLowerCase())
+    );
+    const next: Record<string, number> = {};
+    for (const [k, v] of Object.entries(current)) {
+      const norm = k.trim().toLowerCase();
+      if (validNorms.has(norm) && typeof v === 'number' && Number.isFinite(v)) {
+        next[norm] = v;
+      }
+    }
+    return Object.keys(next).length > 0 ? next : undefined;
   }
 
   const sheetHasUserData = hasSheetEnteredData(session);
@@ -1166,7 +1199,14 @@ export function SetupView({
                                 [col.id]: defaults.join(', '),
                               }));
                               updateColumn(idx, {
-                                validation: { ...col.validation!, allowedKeywords: defaults },
+                                validation: {
+                                  ...col.validation!,
+                                  allowedKeywords: defaults,
+                                  keywordValues: pruneKeywordValues(
+                                    col.validation!.keywordValues,
+                                    defaults
+                                  ),
+                                },
                               });
                             }}
                             className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline"
@@ -1182,17 +1222,84 @@ export function SetupView({
                           }
                           onChange={(e) => {
                             const raw = e.target.value;
+                            const nextKeywords = parseKeywords(raw);
                             setKeywordDrafts((prev) => ({ ...prev, [col.id]: raw }));
                             updateColumn(idx, {
                               validation: {
                                 ...col.validation!,
-                                allowedKeywords: parseKeywords(raw),
+                                allowedKeywords: nextKeywords,
+                                keywordValues: pruneKeywordValues(
+                                  col.validation!.keywordValues,
+                                  nextKeywords
+                                ),
                               },
                             });
                           }}
                           placeholder="e.g. Absent, Cancelled, Expelled"
                           className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
                         />
+
+                        {(() => {
+                          const mappableKeywords = getUniqueNonNumericKeywords(
+                            col.validation.allowedKeywords ?? []
+                          );
+                          if (mappableKeywords.length === 0) return null;
+                          return (
+                            <div className="mt-2.5 space-y-1.5">
+                              <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                                Numeric value for calculations (optional · leave blank to flag an error)
+                              </span>
+                              <div className="flex flex-wrap gap-2">
+                                {mappableKeywords.map((kw) => {
+                                  const normKey = kw.toLowerCase();
+                                  const mappedVal = col.validation?.keywordValues?.[normKey];
+                                  return (
+                                    <label
+                                      key={normKey}
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-700 dark:text-slate-200"
+                                    >
+                                      <span className="font-medium">{kw}</span>
+                                      <span aria-hidden="true" className="text-slate-400">
+                                        →
+                                      </span>
+                                      <input
+                                        type="number"
+                                        step="any"
+                                        aria-label={`Numeric value for ${col.header.trim() || `Column ${idx + 1}`} keyword ${kw}`}
+                                        value={
+                                          typeof mappedVal === 'number' && Number.isFinite(mappedVal)
+                                            ? mappedVal
+                                            : ''
+                                        }
+                                        onChange={(e) => {
+                                          const rawVal = e.target.value.trim();
+                                          const nextMap = { ...(col.validation?.keywordValues ?? {}) };
+                                          if (rawVal === '') {
+                                            delete nextMap[normKey];
+                                          } else {
+                                            const parsed = Number(rawVal);
+                                            if (Number.isFinite(parsed)) {
+                                              nextMap[normKey] = parsed;
+                                            }
+                                          }
+                                          updateColumn(idx, {
+                                            validation: {
+                                              ...col.validation!,
+                                              keywordValues:
+                                                Object.keys(nextMap).length > 0 ? nextMap : undefined,
+                                            },
+                                          });
+                                        }}
+                                        placeholder="Unset"
+                                        className="w-16 px-1.5 py-0.5 text-xs font-mono tabular-nums rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                                      />
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   )}

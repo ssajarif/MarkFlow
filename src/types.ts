@@ -17,6 +17,7 @@ export interface ColumnValidation {
   integerOnly: boolean;
   blockInvalidAdvance: boolean;
   allowedKeywords?: string[];
+  keywordValues?: Record<string, number>; // lowercase trimmed keyword -> numeric value for calculations
 }
 
 export interface ColumnConfig {

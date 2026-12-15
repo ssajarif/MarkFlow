@@ -59,6 +59,9 @@ function cloneConfig(config: SheetConfig): SheetConfig {
         ? {
             ...c.validation,
             allowedKeywords: [...(c.validation.allowedKeywords ?? [])],
+            ...(c.validation.keywordValues
+              ? { keywordValues: { ...c.validation.keywordValues } }
+              : {}),
           }
         : undefined,
       calculation: cloneCalculation(c.calculation),

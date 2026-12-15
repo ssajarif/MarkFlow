@@ -267,4 +267,86 @@ describe('calculated columns engine & integrations', () => {
     );
     expect(imported.session.config.columns.every((c) => c.mode === 'standard')).toBe(true);
   });
+
+  it('resolves active allowed keywords with assigned numeric values while enforcing all guardrails', () => {
+    const s = makeCalcTestSession();
+    s.config.columns[2].validation = {
+      enabled: true,
+      min: '0',
+      max: '100',
+      integerOnly: false,
+      blockInvalidAdvance: true,
+      allowedKeywords: ['Absent', 'Bonus', 'Cancelled', '10'],
+      keywordValues: {
+        absent: 0,
+        bonus: 5,
+        '10': 999, // Guardrail 1: must NEVER shadow real strict number "10"
+      },
+    };
+    s.rows = [
+      ['S01', '20', 'ABSENT', '10', ''], // case-insensitive mapped keyword -> 0 => 30
+      ['S02', '20', 'Bonus', '10', ''], // mapped keyword -> 5 => 35
+      ['S03', '20', '10', '5', ''], // strict number "10" beats keywordValues['10'] => 35
+      ['S04', '20', 'Cancelled', '10', ''], // allowed keyword with no numeric value -> error reminder
+      ['S05', '20', '12a', '10', ''], // unexpected typo -> error reminder
+    ];
+    s.rowHeaders = ['SL No. 1', 'SL No. 2', 'SL No. 3', 'SL No. 4', 'SL No. 5'];
+
+    const res = evaluateSheetCalculations(s);
+    expect(res.rows[0][4]).toBe('30');
+    expect(res.rows[1][4]).toBe('35');
+    expect(res.rows[2][4]).toBe('35');
+    expect(res.rows[3][4]).toBe('');
+    expect(res.rows[4][4]).toBe('');
+
+    expect(res.cellErrors).toHaveLength(2);
+    expect(res.cellErrors[0].message).toContain('has no numeric value for calculations');
+    expect(res.cellErrors[0].message).toContain('Setup');
+    expect(res.cellErrors[1].message).toContain('non-numeric value "12a"');
+    expect(res.cellErrors[1].message).toContain('Setup');
+
+    // Guardrail 2a: disabling validation ignores stale keywordValues
+    const disabledVal = JSON.parse(JSON.stringify(s)) as SheetSession;
+    disabledVal.config.columns[2].validation!.enabled = false;
+    const disabledRes = evaluateSheetCalculations(disabledVal);
+    expect(disabledRes.rows[0][4]).toBe('');
+    expect(disabledRes.cellErrorMap['0:4']?.message).toContain('non-numeric value "ABSENT"');
+
+    // Guardrail 2b: removing keyword from allowedKeywords ignores stale keywordValues
+    const removedKw = JSON.parse(JSON.stringify(s)) as SheetSession;
+    removedKw.config.columns[2].validation!.allowedKeywords = ['Bonus'];
+    const removedRes = evaluateSheetCalculations(removedKw);
+    expect(removedRes.rows[0][4]).toBe('');
+    expect(removedRes.cellErrorMap['0:4']?.message).toContain('non-numeric value "ABSENT"');
+
+    // Guardrail 3: storage schema validation & normalization + backup roundtrip
+    const withUpperKey = JSON.parse(JSON.stringify(s));
+    withUpperKey.config.columns[2].validation.keywordValues = { Absent: 0, Bonus: 5 };
+    const sanitized = sanitizeSession(withUpperKey);
+    expect(sanitized.config.columns[2].validation?.keywordValues).toEqual({
+      absent: 0,
+      bonus: 5,
+    });
+    expect(sanitized.rows[0][4]).toBe('30');
+
+    const corruptKv = JSON.parse(JSON.stringify(s));
+    corruptKv.config.columns[2].validation.keywordValues = { absent: 'zero' };
+    expect(() => sanitizeSession(corruptKv)).toThrow(/invalid numeric value for keyword/i);
+
+    const json = serializeWorkspaceBackup({
+      v: 1,
+      sessions: [sanitized],
+      activeId: sanitized.config.id,
+      echoSettings: { displayMs: 1500, pauseMs: 400, includeSequential: false },
+      securitySettings: { ...DEFAULT_SECURITY_SETTINGS },
+    });
+    const parsed = parseAndValidateWorkspaceBackup(json);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.payload.sessions[0].config.columns[2].validation?.keywordValues).toEqual({
+        absent: 0,
+        bonus: 5,
+      });
+    }
+  });
 });
