@@ -23,8 +23,10 @@ import {
   SheetSession,
 } from '../types';
 import {
+  cloneCalculation,
   createDefaultCalculation,
   describeCalculationSummary,
+  wouldCreateCalculationCycle,
 } from '../utils/calculations';
 import { createDefaultColumn, makeId, validateCellValue } from '../utils/seqAndSuffix';
 import {
@@ -43,6 +45,7 @@ interface SheetGridViewProps {
   onJumpToEntry: (row: number, col: number) => void;
   onAddRow: (focusNewRow?: boolean) => void;
   onInsertCalculatedColumn?: (column: ColumnConfig, insertIndex: number) => void;
+  onUpdateCalculatedColumn?: (column: ColumnConfig) => void;
   onTriggerImport?: () => void;
   onBackupWorkspace?: () => void;
   onTriggerRestoreBackup?: () => void;
@@ -64,6 +67,7 @@ export function SheetGridView({
   onJumpToEntry,
   onAddRow,
   onInsertCalculatedColumn,
+  onUpdateCalculatedColumn,
   onTriggerImport,
   onBackupWorkspace,
   onTriggerRestoreBackup,
@@ -77,8 +81,9 @@ export function SheetGridView({
   const [pendingFocus, setPendingFocus] = useState<{ row: number; col: number } | null>(null);
   const [pendingExport, setPendingExport] = useState<PendingGridExport | null>(null);
 
-  // Compact modal state for inserting a calculated column directly from Full Sheet
-  const [insertCalcOpen, setInsertCalcOpen] = useState(false);
+  // Compact modal state for inserting or editing a calculated column directly from Full Sheet
+  const [calcModalOpen, setCalcModalOpen] = useState(false);
+  const [calcTargetId, setCalcTargetId] = useState<string>('__new__');
   const [calcHeader, setCalcHeader] = useState('Calculated Total');
   const [calcInsertIndex, setCalcInsertIndex] = useState<number>(config.columns.length);
   const [calcDraft, setCalcDraft] = useState<ColumnCalculation>(() => createDefaultCalculation());
@@ -96,21 +101,29 @@ export function SheetGridView({
     }
   }, [summary.hasExportWarnings, config.id]);
 
-  // Close insert modal when switching sheets and support Escape key
+  // Close calc modal when switching sheets and support Escape key
   useEffect(() => {
-    setInsertCalcOpen(false);
+    setCalcModalOpen(false);
   }, [config.id]);
 
   useEffect(() => {
-    if (!insertCalcOpen) return;
+    if (!calcModalOpen) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        setInsertCalcOpen(false);
+        setCalcModalOpen(false);
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [insertCalcOpen]);
+  }, [calcModalOpen]);
+
+  const calculatedColumns = useMemo(
+    () =>
+      config.columns
+        .map((col, idx) => ({ col, idx }))
+        .filter((entry) => entry.col.mode === 'calculated'),
+    [config.columns]
+  );
 
   const filteredRowIndices = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -209,35 +222,86 @@ export function SheetGridView({
     }
   }
 
-  function openInsertCalcModal() {
-    setCalcHeader('Calculated Total');
-    setCalcInsertIndex(config.columns.length);
-    setCalcDraft(createDefaultCalculation());
-    setInsertCalcOpen(true);
+  function selectCalcTarget(targetId: string) {
+    if (targetId === '__new__') {
+      setCalcTargetId('__new__');
+      setCalcHeader('Calculated Total');
+      setCalcInsertIndex(config.columns.length);
+      setCalcDraft(createDefaultCalculation());
+      return;
+    }
+    const existing = config.columns.find((c) => c.id === targetId && c.mode === 'calculated');
+    if (!existing) {
+      selectCalcTarget('__new__');
+      return;
+    }
+    setCalcTargetId(existing.id);
+    setCalcHeader(existing.header);
+    setCalcDraft(cloneCalculation(existing.calculation) ?? createDefaultCalculation());
+  }
+
+  function openCalcModal() {
+    if (onInsertCalculatedColumn) {
+      selectCalcTarget('__new__');
+    } else if (calculatedColumns.length > 0) {
+      selectCalcTarget(calculatedColumns[0].col.id);
+    } else {
+      return;
+    }
+    setCalcModalOpen(true);
     requestAnimationFrame(() => {
       calcHeaderInputRef.current?.focus();
       calcHeaderInputRef.current?.select();
     });
   }
 
-  function handleConfirmInsertCalc(e: React.FormEvent) {
+  function handleConfirmCalcModal(e: React.FormEvent) {
     e.preventDefault();
-    if (!onInsertCalculatedColumn || calcDraft.sourceColIds.length === 0) return;
-    const safeIdx = Math.max(0, Math.min(config.columns.length, calcInsertIndex));
-    const newColumn = createDefaultColumn(safeIdx, {
-      id: makeId(),
+    if (calcDraft.sourceColIds.length === 0) return;
+
+    if (calcTargetId === '__new__') {
+      if (!onInsertCalculatedColumn) return;
+      const safeIdx = Math.max(0, Math.min(config.columns.length, calcInsertIndex));
+      const newColumn = createDefaultColumn(safeIdx, {
+        id: makeId(),
+        header: calcHeader.trim() || 'Calculated Total',
+        mode: 'calculated',
+        required: false,
+        isIdentifier: false,
+        calculation: {
+          ...calcDraft,
+          sourceColIds: [...calcDraft.sourceColIds],
+          ...(calcDraft.weights ? { weights: { ...calcDraft.weights } } : {}),
+        },
+      });
+      onInsertCalculatedColumn(newColumn, safeIdx);
+      setCalcModalOpen(false);
+      return;
+    }
+
+    if (!onUpdateCalculatedColumn) return;
+    const existing = config.columns.find((c) => c.id === calcTargetId && c.mode === 'calculated');
+    if (!existing) return;
+
+    const safeSourceIds = calcDraft.sourceColIds.filter(
+      (id) => id !== existing.id && !wouldCreateCalculationCycle(config.columns, existing.id, id)
+    );
+    if (safeSourceIds.length === 0) return;
+
+    const updatedColumn: ColumnConfig = {
+      ...existing,
       header: calcHeader.trim() || 'Calculated Total',
       mode: 'calculated',
       required: false,
       isIdentifier: false,
       calculation: {
         ...calcDraft,
-        sourceColIds: [...calcDraft.sourceColIds],
+        sourceColIds: safeSourceIds,
         ...(calcDraft.weights ? { weights: { ...calcDraft.weights } } : {}),
       },
-    });
-    onInsertCalculatedColumn(newColumn, safeIdx);
-    setInsertCalcOpen(false);
+    };
+    onUpdateCalculatedColumn(updatedColumn);
+    setCalcModalOpen(false);
   }
 
   return (
@@ -688,15 +752,15 @@ export function SheetGridView({
       </section>
 
       <div className="space-y-2">
-        {onInsertCalculatedColumn && (
+        {(onInsertCalculatedColumn || (onUpdateCalculatedColumn && calculatedColumns.length > 0)) && (
           <div className="flex items-center justify-end">
             <button
               type="button"
-              onClick={openInsertCalcModal}
+              onClick={openCalcModal}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               <Calculator className="w-3.5 h-3.5" />
-              <span>Insert Calculated Column</span>
+              <span>Edit/Insert Calculated Column</span>
             </button>
           </div>
         )}
@@ -884,23 +948,41 @@ export function SheetGridView({
         </button>
       </div>
 
-      {insertCalcOpen && (() => {
-        const previewCol = createDefaultColumn(calcInsertIndex, {
-          id: 'preview-calc',
-          header: calcHeader.trim() || 'Calculated Total',
-          mode: 'calculated',
-          calculation: calcDraft,
-        });
+      {calcModalOpen && (() => {
+        const editingCol =
+          calcTargetId !== '__new__'
+            ? config.columns.find((c) => c.id === calcTargetId && c.mode === 'calculated')
+            : undefined;
+        const isEditingExisting = Boolean(editingCol);
+        const previewCol = editingCol
+          ? {
+              ...editingCol,
+              header: calcHeader.trim() || 'Calculated Total',
+              calculation: calcDraft,
+            }
+          : createDefaultColumn(calcInsertIndex, {
+              id: 'preview-calc',
+              header: calcHeader.trim() || 'Calculated Total',
+              mode: 'calculated',
+              calculation: calcDraft,
+            });
+        const candidateSources = editingCol
+          ? config.columns.filter((src) => src.id !== editingCol.id)
+          : config.columns;
+        const previewColumns = editingCol
+          ? config.columns.map((c) => (c.id === editingCol.id ? previewCol : c))
+          : [...config.columns, previewCol];
+
         return (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-4"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="insert-calc-modal-title"
-            onClick={() => setInsertCalcOpen(false)}
+            aria-labelledby="edit-insert-calc-modal-title"
+            onClick={() => setCalcModalOpen(false)}
           >
             <form
-              onSubmit={handleConfirmInsertCalc}
+              onSubmit={handleConfirmCalcModal}
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl overflow-hidden flex flex-col max-h-[90vh]"
             >
@@ -908,15 +990,15 @@ export function SheetGridView({
                 <div className="flex items-center gap-2">
                   <Calculator className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
                   <h2
-                    id="insert-calc-modal-title"
+                    id="edit-insert-calc-modal-title"
                     className="text-sm font-semibold text-slate-900 dark:text-slate-100"
                   >
-                    Insert Calculated Column
+                    Edit/Insert Calculated Column
                   </h2>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setInsertCalcOpen(false)}
+                  onClick={() => setCalcModalOpen(false)}
                   aria-label="Cancel"
                   className="p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
@@ -925,7 +1007,33 @@ export function SheetGridView({
               </div>
 
               <div className="p-5 space-y-4 text-xs overflow-y-auto">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {calculatedColumns.length > 0 && onUpdateCalculatedColumn && (
+                  <div>
+                    <label
+                      htmlFor="grid-calc-target"
+                      className="block text-slate-600 dark:text-slate-400 font-medium mb-1"
+                    >
+                      Action / Target Column
+                    </label>
+                    <select
+                      id="grid-calc-target"
+                      value={calcTargetId}
+                      onChange={(e) => selectCalcTarget(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                    >
+                      {onInsertCalculatedColumn && (
+                        <option value="__new__">+ Insert New Calculated Column</option>
+                      )}
+                      {calculatedColumns.map(({ col, idx }) => (
+                        <option key={col.id} value={col.id}>
+                          Edit: {col.header.trim() || `Column ${idx + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className={`grid grid-cols-1 ${isEditingExisting ? '' : 'sm:grid-cols-2'} gap-3`}>
                   <div>
                     <label
                       htmlFor="grid-calc-header"
@@ -944,29 +1052,31 @@ export function SheetGridView({
                     />
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="grid-calc-position"
-                      className="block text-slate-600 dark:text-slate-400 font-medium mb-1"
-                    >
-                      Insert Position
-                    </label>
-                    <select
-                      id="grid-calc-position"
-                      value={calcInsertIndex}
-                      onChange={(e) => setCalcInsertIndex(parseInt(e.target.value, 10))}
-                      className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                    >
-                      <option value={config.columns.length}>
-                        At end (after {config.columns[config.columns.length - 1]?.header.trim() || `Column ${config.columns.length}`})
-                      </option>
-                      {config.columns.map((col, idx) => (
-                        <option key={col.id} value={idx}>
-                          Before {col.header.trim() || `Column ${idx + 1}`}
+                  {!isEditingExisting && (
+                    <div>
+                      <label
+                        htmlFor="grid-calc-position"
+                        className="block text-slate-600 dark:text-slate-400 font-medium mb-1"
+                      >
+                        Insert Position
+                      </label>
+                      <select
+                        id="grid-calc-position"
+                        value={calcInsertIndex}
+                        onChange={(e) => setCalcInsertIndex(parseInt(e.target.value, 10))}
+                        className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                      >
+                        <option value={config.columns.length}>
+                          At end (after {config.columns[config.columns.length - 1]?.header.trim() || `Column ${config.columns.length}`})
                         </option>
-                      ))}
-                    </select>
-                  </div>
+                        {config.columns.map((col, idx) => (
+                          <option key={col.id} value={idx}>
+                            Before {col.header.trim() || `Column ${idx + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1089,26 +1199,40 @@ export function SheetGridView({
                     Source Columns ({calcDraft.sourceColIds.length} selected)
                   </span>
                   <div className="flex flex-wrap gap-2">
-                    {config.columns.map((src, srcIdx) => {
+                    {candidateSources.map((src) => {
+                      const srcIdx = config.columns.findIndex((c) => c.id === src.id);
                       const srcLabel = src.header.trim() || `Column ${srcIdx + 1}`;
                       const checked = calcDraft.sourceColIds.includes(src.id);
+                      const wouldCycle =
+                        Boolean(editingCol) &&
+                        !checked &&
+                        wouldCreateCalculationCycle(config.columns, editingCol!.id, src.id);
                       const weightVal = calcDraft.weights?.[src.id] ?? 1;
 
                       return (
                         <div
                           key={src.id}
                           className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border ${
-                            checked
-                              ? 'border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-slate-900 dark:text-slate-100'
-                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300'
+                            wouldCycle
+                              ? 'border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-900/40 opacity-60'
+                              : checked
+                                ? 'border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-slate-900 dark:text-slate-100'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           <label className="inline-flex items-center gap-1.5 cursor-pointer">
                             <input
                               type="checkbox"
+                              disabled={wouldCycle}
                               checked={checked}
                               onChange={(e) => {
                                 if (e.target.checked) {
+                                  if (
+                                    editingCol &&
+                                    wouldCreateCalculationCycle(config.columns, editingCol.id, src.id)
+                                  ) {
+                                    return;
+                                  }
                                   setCalcDraft((prev) => ({
                                     ...prev,
                                     sourceColIds: [...prev.sourceColIds, src.id],
@@ -1127,6 +1251,11 @@ export function SheetGridView({
                               className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
                             />
                             <span>{srcLabel}</span>
+                            {wouldCycle && (
+                              <span className="text-[10px] text-amber-700 dark:text-amber-400">
+                                (Circular)
+                              </span>
+                            )}
                           </label>
 
                           {checked && calcDraft.operation === 'weighted_sum' && (
@@ -1159,7 +1288,7 @@ export function SheetGridView({
 
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {calcDraft.sourceColIds.length > 0
-                    ? describeCalculationSummary(previewCol, [...config.columns, previewCol])
+                    ? describeCalculationSummary(previewCol, previewColumns)
                     : 'Select at least one source column.'}
                 </p>
               </div>
@@ -1167,7 +1296,7 @@ export function SheetGridView({
               <div className="px-5 py-3 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setInsertCalcOpen(false)}
+                  onClick={() => setCalcModalOpen(false)}
                   className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   Cancel
@@ -1177,7 +1306,7 @@ export function SheetGridView({
                   disabled={calcDraft.sourceColIds.length === 0}
                   className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white disabled:opacity-40"
                 >
-                  Insert Column
+                  {isEditingExisting ? 'Save Changes' : 'Insert Column'}
                 </button>
               </div>
             </form>

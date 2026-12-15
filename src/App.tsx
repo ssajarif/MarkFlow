@@ -1640,6 +1640,28 @@ export default function App() {
                   }
                 );
               }}
+              onUpdateCalculatedColumn={(updatedColumn) => {
+                updateActiveSession(
+                  (prev) => {
+                    const exists = prev.config.columns.some(
+                      (c) => c.id === updatedColumn.id && c.mode === 'calculated'
+                    );
+                    if (!exists) return prev;
+                    const nextColumns = prev.config.columns.map((c) =>
+                      c.id === updatedColumn.id ? updatedColumn : c
+                    );
+                    return applyConfigToSession(
+                      prev,
+                      { ...prev.config, columns: nextColumns },
+                      false
+                    );
+                  },
+                  {
+                    kind: 'config',
+                    label: `Edit calculated column "${updatedColumn.header.trim() || 'Calculated'}"`,
+                  }
+                );
+              }}
               onTriggerImport={handleTriggerImport}
               onBackupWorkspace={handleBackupWorkspace}
               onTriggerRestoreBackup={handleTriggerRestoreBackup}

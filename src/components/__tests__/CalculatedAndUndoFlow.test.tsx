@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { webcrypto } from 'node:crypto';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../../App';
 
@@ -134,9 +134,9 @@ describe('Calculated Columns + Undo/Redo UI Integration', () => {
     fireEvent.change(screen.getByLabelText(/SL No\. 1 Part A/i), { target: { value: '18' } });
     fireEvent.change(screen.getByLabelText(/SL No\. 1 Part B/i), { target: { value: '22' } });
 
-    // Open Insert Calculated Column dialog
-    fireEvent.click(screen.getByRole('button', { name: /Insert Calculated Column/i }));
-    const dialog = await screen.findByRole('dialog', { name: /Insert Calculated Column/i });
+    // Open Edit/Insert Calculated Column dialog
+    fireEvent.click(screen.getByRole('button', { name: /^Edit\/Insert Calculated Column$/i }));
+    const dialog = await screen.findByRole('dialog', { name: /Edit\/Insert Calculated Column/i });
     expect(dialog).toBeInTheDocument();
 
     const insertBtn = screen.getByRole('button', { name: /^Insert Column$/i });
@@ -176,6 +176,91 @@ describe('Calculated Columns + Undo/Redo UI Integration', () => {
       /SL No\. 1 Weighted Bonus \(calculated, read-only\)/i
     )) as HTMLInputElement;
     expect(restoredCalcInput.value).toBe('31');
+
+    // Insert a second dependent calculated column: Grand Bonus = sum(Part A, Weighted Bonus) = 49
+    fireEvent.click(screen.getByRole('button', { name: /^Edit\/Insert Calculated Column$/i }));
+    fireEvent.change(screen.getByLabelText(/Column Name/i), {
+      target: { value: 'Grand Bonus' },
+    });
+    fireEvent.click(screen.getByLabelText('Part A'));
+    fireEvent.click(screen.getByLabelText('Weighted Bonus'));
+    fireEvent.click(screen.getByRole('button', { name: /^Insert Column$/i }));
+
+    const grandInput = (await screen.findByLabelText(
+      /SL No\. 1 Grand Bonus \(calculated, read-only\)/i
+    )) as HTMLInputElement;
+    expect(grandInput.value).toBe('49');
+
+    // Reopen Edit/Insert Calculated Column and edit Weighted Bonus in place
+    fireEvent.click(screen.getByRole('button', { name: /^Edit\/Insert Calculated Column$/i }));
+    const editDialog = await screen.findByRole('dialog', {
+      name: /Edit\/Insert Calculated Column/i,
+    });
+    const targetSelect = within(editDialog).getByLabelText(
+      /Action \/ Target Column/i
+    ) as HTMLSelectElement;
+    const editWeightedOption = Array.from(targetSelect.options).find((opt) =>
+      opt.text.includes('Edit: Weighted Bonus')
+    );
+    expect(editWeightedOption).toBeDefined();
+    fireEvent.change(targetSelect, { target: { value: editWeightedOption!.value } });
+
+    // Insert Position is hidden while editing an existing column in place
+    expect(within(editDialog).queryByLabelText(/Insert Position/i)).not.toBeInTheDocument();
+
+    // Circular reference prevention: Grand Bonus depends on Weighted Bonus, so it must be disabled
+    const circularCheckbox = within(editDialog).getByLabelText(/Grand Bonus/i) as HTMLInputElement;
+    expect(circularCheckbox).toBeDisabled();
+    expect(within(editDialog).getByText(/\(Circular\)/i)).toBeInTheDocument();
+
+    // Rename, change calculation type to Best N (1), and drop Part A so only Part B is selected
+    fireEvent.change(screen.getByLabelText(/Column Name/i), {
+      target: { value: 'Best Part' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Calculation$/i), {
+      target: { value: 'best_of' },
+    });
+    fireEvent.change(screen.getByLabelText(/Best N Count/i), {
+      target: { value: '1' },
+    });
+    fireEvent.click(screen.getByLabelText('Part A'));
+
+    fireEvent.click(screen.getByRole('button', { name: /^Save Changes$/i }));
+
+    // Best Part = best 1 of (Part B = 22) = 22, and Grand Bonus updates downstream to 18 + 22 = 40
+    const updatedCalcInput = (await screen.findByLabelText(
+      /SL No\. 1 Best Part \(calculated, read-only\)/i
+    )) as HTMLInputElement;
+    expect(updatedCalcInput.value).toBe('22');
+    expect(
+      (screen.getByLabelText(/SL No\. 1 Grand Bonus \(calculated, read-only\)/i) as HTMLInputElement).value
+    ).toBe('40');
+
+    // Undo restores Weighted Bonus = 31 and Grand Bonus = 49 cleanly
+    fireEvent.click(screen.getByRole('button', { name: /^Undo$/i }));
+    expect(
+      (
+        (await screen.findByLabelText(
+          /SL No\. 1 Weighted Bonus \(calculated, read-only\)/i
+        )) as HTMLInputElement
+      ).value
+    ).toBe('31');
+    expect(
+      (screen.getByLabelText(/SL No\. 1 Grand Bonus \(calculated, read-only\)/i) as HTMLInputElement).value
+    ).toBe('49');
+
+    // Redo reapplies Best Part = 22 and Grand Bonus = 40
+    fireEvent.click(screen.getByRole('button', { name: /^Redo$/i }));
+    expect(
+      (
+        (await screen.findByLabelText(
+          /SL No\. 1 Best Part \(calculated, read-only\)/i
+        )) as HTMLInputElement
+      ).value
+    ).toBe('22');
+    expect(
+      (screen.getByLabelText(/SL No\. 1 Grand Bonus \(calculated, read-only\)/i) as HTMLInputElement).value
+    ).toBe('40');
   });
 
   it('lets users assign numeric values to Allowed Text Keywords in Setup and guides them when unmapped or typed incorrectly', async () => {
