@@ -65,6 +65,9 @@ function cloneSessions(sessions: SheetSession[]): SheetSession[] {
               ...(c.validation.keywordValues
                 ? { keywordValues: { ...c.validation.keywordValues } }
                 : {}),
+              ...(c.validation.keypadKeywords && c.validation.keypadKeywords.length > 0
+                ? { keypadKeywords: [...c.validation.keypadKeywords] }
+                : {}),
             }
           : undefined,
         calculation: cloneCalculation(c.calculation),

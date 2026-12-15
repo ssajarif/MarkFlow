@@ -4,6 +4,7 @@ import { DecryptedWorkspacePayload } from '../../types';
 import { createVaultKeyMaterial, encryptWithKeyMaterial, VaultCorruptedError } from '../crypto';
 import { createDefaultColumn, createInitialSession } from '../seqAndSuffix';
 import {
+  applyThemeToDocument,
   clearLegacyPlaintextStorage,
   clearWorkspaceStorage,
   DEFAULT_ECHO_SETTINGS,
@@ -11,13 +12,21 @@ import {
   inspectStoredWorkspace,
   LEGACY_ACTIVE_ID_KEY,
   LEGACY_SESSIONS_KEY,
+  loadTheme,
+  loadWelcomeDismissed,
   parseDecryptedWorkspacePayload,
   readAndValidateLegacyWorkspace,
+  resolveEffectiveTheme,
   sanitizeSession,
+  saveTheme,
+  saveWelcomeDismissed,
+  shouldShowFirstRunWelcome,
   StorageLike,
+  THEME_KEY,
   VAULT_PTR_KEY,
   VAULT_SLOT_A_KEY,
   VAULT_SLOT_B_KEY,
+  WELCOME_DISMISSED_KEY,
   writeEncryptedVault,
 } from '../storage';
 
@@ -314,5 +323,70 @@ describe('encrypted two-slot vault storage & legacy migration', () => {
     expect(sanitizedWide.config.columns).toHaveLength(45);
     expect(sanitizedWide.rows[0]).toHaveLength(45);
     expect(sanitizedWide.rows[0][44]).toBe('45');
+  });
+
+  it('defaults theme to system, preserves saved light/dark overrides, and reconciles keypadKeywords', () => {
+    const storage = createMemoryStorage();
+    expect(loadTheme(storage)).toBe('system');
+    expect(resolveEffectiveTheme('system', true)).toBe('dark');
+    expect(resolveEffectiveTheme('system', false)).toBe('light');
+    expect(resolveEffectiveTheme('light', true)).toBe('light');
+    expect(resolveEffectiveTheme('dark', false)).toBe('dark');
+
+    // Existing saved 'light' and 'dark' values remain untouched
+    storage.setItem(THEME_KEY, 'light');
+    expect(loadTheme(storage)).toBe('light');
+    storage.setItem(THEME_KEY, 'dark');
+    expect(loadTheme(storage)).toBe('dark');
+
+    // Invalid theme falls back safely to 'system'
+    storage.setItem(THEME_KEY, 'sepia');
+    expect(loadTheme(storage)).toBe('system');
+
+    saveTheme('system', storage);
+    expect(storage.getItem(THEME_KEY)).toBe('system');
+
+    // applyThemeToDocument toggles class="dark" and colorScheme cleanly on documentElement
+    if (typeof document !== 'undefined') {
+      applyThemeToDocument('dark', false);
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+      expect(document.documentElement.style.colorScheme).toBe('dark');
+      applyThemeToDocument('light', true);
+      expect(document.documentElement.classList.contains('dark')).toBe(false);
+      expect(document.documentElement.style.colorScheme).toBe('light');
+      applyThemeToDocument('system', true);
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+      document.documentElement.classList.remove('dark');
+      document.documentElement.style.colorScheme = '';
+    }
+
+    // Welcome dismissal gate: only shows for clean ('none') workspace without dismissal
+    expect(loadWelcomeDismissed(storage)).toBe(false);
+    expect(shouldShowFirstRunWelcome('none', storage)).toBe(true);
+    expect(shouldShowFirstRunWelcome('locked', storage)).toBe(false);
+    expect(shouldShowFirstRunWelcome('legacy_migration', storage)).toBe(false);
+    expect(shouldShowFirstRunWelcome('corrupted', storage)).toBe(false);
+
+    saveWelcomeDismissed(true, storage);
+    expect(storage.getItem(WELCOME_DISMISSED_KEY)).toBe('1');
+    expect(loadWelcomeDismissed(storage)).toBe(true);
+    expect(shouldShowFirstRunWelcome('none', storage)).toBe(false);
+
+    // sanitizeSession reconciles keypadKeywords against allowedKeywords without mutating rows
+    const session = createInitialSession();
+    session.config.columns[1] = createDefaultColumn(1, {
+      header: 'Score',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '100',
+        integerOnly: true,
+        blockInvalidAdvance: true,
+        allowedKeywords: ['Absent', 'Expelled'],
+        keypadKeywords: ['absent', 'DeletedKeyword'],
+      },
+    });
+    const sanitized = sanitizeSession(session);
+    expect(sanitized.config.columns[1].validation?.keypadKeywords).toEqual(['Absent']);
   });
 });

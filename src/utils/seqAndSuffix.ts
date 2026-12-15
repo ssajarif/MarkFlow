@@ -46,6 +46,41 @@ export function isAllowedKeyword(col: ColumnConfig, rawInput: string): boolean {
   return keywords.some((kw) => kw.toLowerCase() === trimmed.toLowerCase());
 }
 
+/**
+ * Reconciles selected onscreen keypad keywords against the column's canonical `allowedKeywords`.
+ * Case-insensitive matching preserves order/deduplication while adopting the current canonical spelling.
+ */
+export function reconcileKeypadKeywords(
+  allowedKeywords: readonly string[] | undefined,
+  currentKeypadKeywords: readonly string[] | undefined
+): string[] {
+  if (!allowedKeywords || allowedKeywords.length === 0) return [];
+  if (!currentKeypadKeywords || currentKeypadKeywords.length === 0) return [];
+
+  const canonicalByLower = new Map<string, string>();
+  for (const kw of allowedKeywords) {
+    const trimmed = String(kw ?? '').trim();
+    if (!trimmed) continue;
+    const lower = trimmed.toLowerCase();
+    if (!canonicalByLower.has(lower)) {
+      canonicalByLower.set(lower, trimmed);
+    }
+  }
+
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const kw of currentKeypadKeywords) {
+    const lower = String(kw ?? '').trim().toLowerCase();
+    if (!lower || seen.has(lower)) continue;
+    const canonical = canonicalByLower.get(lower);
+    if (canonical) {
+      seen.add(lower);
+      result.push(canonical);
+    }
+  }
+  return result;
+}
+
 export function validateCellValue(col: ColumnConfig, rawInput: string): ValidationResult {
   if (col.mode === 'calculated') {
     return { valid: true, message: null };
@@ -563,19 +598,36 @@ export function applyConfigToSession(
   const targetRowCount = Math.max(nextConfig.initialRowCount, lastEnteredRow + 1, 1);
   const validColIds = new Set(nextConfig.columns.map((c) => c.id));
   const sanitizedColumns = nextConfig.columns.map((col) => {
-    if (!col.calculation) return col;
-    const filteredIds = col.calculation.sourceColIds.filter(
-      (id) => id !== col.id && validColIds.has(id)
+    let nextCol = col;
+    if (col.validation) {
+      const reconciledKeypad = reconcileKeypadKeywords(
+        col.validation.allowedKeywords,
+        col.validation.keypadKeywords
+      );
+      if (col.validation.keypadKeywords !== undefined) {
+        const { keypadKeywords: _dropped, ...restValidation } = col.validation;
+        nextCol = {
+          ...nextCol,
+          validation: {
+            ...restValidation,
+            ...(reconciledKeypad.length > 0 ? { keypadKeywords: reconciledKeypad } : {}),
+          },
+        };
+      }
+    }
+    if (!nextCol.calculation) return nextCol;
+    const filteredIds = nextCol.calculation.sourceColIds.filter(
+      (id) => id !== nextCol.id && validColIds.has(id)
     );
-    const nextWeights = col.calculation.weights
+    const nextWeights = nextCol.calculation.weights
       ? Object.fromEntries(
-          Object.entries(col.calculation.weights).filter(([id]) => validColIds.has(id))
+          Object.entries(nextCol.calculation.weights).filter(([id]) => validColIds.has(id))
         )
       : undefined;
     return {
-      ...col,
+      ...nextCol,
       calculation: {
-        ...col.calculation,
+        ...nextCol.calculation,
         sourceColIds: filteredIds,
         ...(nextWeights ? { weights: nextWeights } : {}),
       },

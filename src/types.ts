@@ -18,6 +18,7 @@ export interface ColumnValidation {
   blockInvalidAdvance: boolean;
   allowedKeywords?: string[];
   keywordValues?: Record<string, number>; // lowercase trimmed keyword -> numeric value for calculations
+  keypadKeywords?: string[]; // subset of allowedKeywords pinned to Fast Entry onscreen keypad
 }
 
 export interface ColumnConfig {
@@ -57,7 +58,7 @@ export interface SheetConfig {
 
 export type AppMode = 'setup' | 'entry' | 'echo' | 'grid';
 
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'system' | 'light' | 'dark';
 
 export interface EchoSettings {
   displayMs: number;

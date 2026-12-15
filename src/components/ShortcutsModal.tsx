@@ -35,7 +35,7 @@ const SHORTCUT_GROUPS = [
       { keys: 'Ctrl + E', desc: 'Switch between Fast Entry and Echo Check' },
       { keys: 'Ctrl + Shift + G', desc: 'Open Full Sheet grid view' },
       { keys: 'Ctrl + Shift + L', desc: 'Lock workspace immediately (require password)' },
-      { keys: 'Ctrl + L', desc: 'Toggle Light / Dark theme' },
+      { keys: 'Ctrl + L', desc: 'Cycle theme (System / Light / Dark)' },
       { keys: 'Ctrl + / or ?', desc: 'Open this keyboard shortcut guide' },
     ],
   },
@@ -64,24 +64,24 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl overflow-hidden"
+        className="w-full max-w-2xl rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
-          <h2 id="shortcuts-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] shrink-0">
+          <h2 id="shortcuts-title" className="text-base font-semibold text-[var(--text-primary)]">
             Keyboard Shortcuts
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close shortcuts"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+        <div className="p-6 space-y-6 overflow-y-auto">
           {SHORTCUT_GROUPS.map((group) => (
             <div key={group.title}>
               <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-3">

@@ -56,7 +56,7 @@ afterEach(() => {
 });
 
 async function createAndUnlockWorkspace(password = 'teacher-123') {
-  fireEvent.click(screen.getByRole('button', { name: /New Workspace/i }));
+  fireEvent.click(screen.getByRole('button', { name: /Create a sheet|New Workspace/i }));
   fireEvent.change(screen.getByLabelText(/^Password \(min/i), {
     target: { value: password },
   });
@@ -164,7 +164,7 @@ describe('App data lifecycle, lock failure safety, and Done export invalidation'
     fireEvent.click(screen.getAllByRole('button', { name: /Start Fast Entry/i })[0]);
 
     // 1. Export CSV via Done modal -> becomes Exported (up to date)
-    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Export & Finish/i }));
     let dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: /^CSV$/i }));
     expect(await within(dialog).findByText('Exported (up to date)')).toBeInTheDocument();
@@ -177,7 +177,7 @@ describe('App data lifecycle, lock failure safety, and Done export invalidation'
     const partAInput = inputs[1];
     fireEvent.change(partAInput, { target: { value: '19' } });
 
-    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Export & Finish/i }));
     dialog = screen.getByRole('dialog');
     expect(await within(dialog).findByText('Modified since last export')).toBeInTheDocument();
 
@@ -190,7 +190,7 @@ describe('App data lifecycle, lock failure safety, and Done export invalidation'
     const inputs2 = await screen.findAllByRole('textbox');
     fireEvent.change(inputs2[1], { target: { value: '20' } });
 
-    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Export & Finish/i }));
     dialog = screen.getByRole('dialog');
     expect(await within(dialog).findByText('Modified since last export')).toBeInTheDocument();
 
@@ -203,7 +203,7 @@ describe('App data lifecycle, lock failure safety, and Done export invalidation'
     const inputs3 = await screen.findAllByRole('textbox');
     fireEvent.change(inputs3[2], { target: { value: '30' } });
 
-    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Export & Finish/i }));
     dialog = screen.getByRole('dialog');
     expect(await within(dialog).findByText('Modified since last export')).toBeInTheDocument();
   });

@@ -57,9 +57,15 @@ export function DoneModal({
   const [pendingExportConfirm, setPendingExportConfirm] = useState<PendingConfirmedExport | null>(
     null
   );
+  const [verificationExpanded, setVerificationExpanded] = useState(false);
   const [showColumnCompletion, setShowColumnCompletion] = useState(false);
 
   const verification = useMemo(() => verifyWorkspaceSessions(sessions), [sessions]);
+  const attentionCount =
+    verification.invalidCount +
+    verification.calculationErrorCount +
+    verification.duplicateGroupCount +
+    verification.blankRequiredCount;
 
   const allExported =
     sessions.length > 0 && sessions.every((s) => isSheetExportCurrent(s, exportedRevisions));
@@ -73,6 +79,7 @@ export function DoneModal({
     setFilesSavedConfirmed(false);
     setConfirmUnexportedErase(false);
     setPendingExportConfirm(null);
+    setVerificationExpanded(false);
     setShowColumnCompletion(false);
   }, [open]);
 
@@ -205,17 +212,17 @@ export function DoneModal({
       }}
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl overflow-hidden max-h-[90vh] flex flex-col"
+        className="w-full max-w-lg rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] shrink-0">
           <div className="flex items-center gap-2.5">
             <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <h2
               id="done-modal-title"
-              className="text-base font-semibold text-slate-900 dark:text-slate-100"
+              className="text-base font-semibold text-[var(--text-primary)]"
             >
-              Export &amp; Finalize Workspace
+              Export Examination Sheets
             </h2>
           </div>
           <button
@@ -223,33 +230,43 @@ export function DoneModal({
             onClick={onCancel}
             disabled={busy}
             aria-label="Cancel"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-6 space-y-5 text-sm text-slate-600 dark:text-slate-300 overflow-y-auto">
-          {/* Verification Summary before Export */}
+        <div className="p-6 space-y-5 text-sm text-[var(--text-secondary)] overflow-y-auto">
+          {/* Verification Summary before Export (collapsed by default) */}
           <section
             aria-label="Pre-export verification summary"
             className={`p-3.5 rounded-xl border space-y-2.5 text-xs ${
               verification.hasExportWarnings
-                ? 'border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/25'
-                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50'
+                ? 'border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/25'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)]'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
+              <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)] min-w-0">
                 {verification.hasExportWarnings ? (
                   <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 ) : (
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 )}
-                <span>Verification Summary</span>
+                <span className="truncate">
+                  {verification.hasExportWarnings
+                    ? `Verification: ${attentionCount} ${
+                        attentionCount === 1 ? 'item needs' : 'items need'
+                      } attention`
+                    : verification.incompleteRows > 0
+                      ? `Verification: ${verification.incompleteRows} incomplete ${
+                          verification.incompleteRows === 1 ? 'row' : 'rows'
+                        }`
+                      : `Verification: All clear · ${verification.populatedRows} of ${verification.totalRows} rows populated`}
+                </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {verification.firstIssue && onReviewIssue && (
                   <button
                     type="button"
@@ -260,106 +277,121 @@ export function DoneModal({
                         verification.firstIssue!.col
                       )
                     }
-                    className="px-2.5 py-1 text-[11px] font-semibold rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 hover:bg-amber-100/60"
+                    className="px-2.5 py-1 text-[11px] font-semibold rounded-md border border-amber-300 dark:border-amber-700 bg-[var(--bg-surface)] text-amber-900 dark:text-amber-200 hover:bg-amber-100/60"
                   >
                     Jump to First Issue
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={() => setShowColumnCompletion((v) => !v)}
-                  className="text-[11px] font-medium text-slate-600 dark:text-slate-400 hover:underline"
+                  aria-expanded={verificationExpanded}
+                  onClick={() => setVerificationExpanded((v) => !v)}
+                  className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded px-1"
                 >
-                  {showColumnCompletion ? 'Hide columns' : 'Column counts'}
+                  {verificationExpanded ? 'Hide verification details' : 'View verification details'}
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1 tabular-nums text-slate-700 dark:text-slate-300">
-              <span>
-                Total rows: <strong className="text-slate-900 dark:text-slate-100">{verification.totalRows}</strong>
-              </span>
-              <span>
-                Populated: <strong className="text-slate-900 dark:text-slate-100">{verification.populatedRows}</strong>
-              </span>
-              <span>
-                Incomplete rows:{' '}
-                <strong
-                  className={
-                    verification.incompleteRows > 0
-                      ? 'text-amber-700 dark:text-amber-300'
-                      : 'text-slate-900 dark:text-slate-100'
-                  }
-                >
-                  {verification.incompleteRows}
-                </strong>
-              </span>
-              <span>
-                Blank required:{' '}
-                <strong
-                  className={
-                    verification.blankRequiredCount > 0
-                      ? 'text-amber-700 dark:text-amber-300'
-                      : 'text-slate-900 dark:text-slate-100'
-                  }
-                >
-                  {verification.blankRequiredCount}
-                </strong>
-                {verification.missingRequiredIdCount > 0 && (
-                  <span className="text-amber-700 dark:text-amber-300">
-                    {' '}
-                    ({verification.missingRequiredIdCount} ID)
+            {verificationExpanded && (
+              <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1 tabular-nums text-[var(--text-secondary)]">
+                  <span>
+                    Total rows: <strong className="text-[var(--text-primary)]">{verification.totalRows}</strong>
                   </span>
-                )}
-              </span>
-              <span>
-                Invalid values:{' '}
-                <strong
-                  className={
-                    verification.invalidCount > 0
-                      ? 'text-red-700 dark:text-red-400'
-                      : 'text-slate-900 dark:text-slate-100'
-                  }
-                >
-                  {verification.invalidCount}
-                </strong>
-              </span>
-              <span>
-                Duplicate IDs:{' '}
-                <strong
-                  className={
-                    verification.duplicateGroupCount > 0
-                      ? 'text-amber-700 dark:text-amber-300'
-                      : 'text-slate-900 dark:text-slate-100'
-                  }
-                >
-                  {verification.duplicateGroupCount}
-                </strong>
-              </span>
-              {verification.calculationErrorCount > 0 && (
-                <span>
-                  Calc errors:{' '}
-                  <strong className="text-red-700 dark:text-red-400">
-                    {verification.calculationErrorCount}
-                  </strong>
-                </span>
-              )}
-            </div>
-
-            {showColumnCompletion && (
-              <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1.5">
-                {verification.sheets.map((item) => (
-                  <div key={item.sheetId} className="text-[11px] text-slate-600 dark:text-slate-400">
-                    {verification.sheets.length > 1 && (
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 mr-1.5">
-                        {item.sheetName}:
+                  <span>
+                    Populated: <strong className="text-[var(--text-primary)]">{verification.populatedRows}</strong>
+                  </span>
+                  <span>
+                    Incomplete rows:{' '}
+                    <strong
+                      className={
+                        verification.incompleteRows > 0
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : 'text-[var(--text-primary)]'
+                      }
+                    >
+                      {verification.incompleteRows}
+                    </strong>
+                  </span>
+                  <span>
+                    Missing required values:{' '}
+                    <strong
+                      className={
+                        verification.blankRequiredCount > 0
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : 'text-[var(--text-primary)]'
+                      }
+                    >
+                      {verification.blankRequiredCount}
+                    </strong>
+                    {verification.missingRequiredIdCount > 0 && (
+                      <span className="text-amber-700 dark:text-amber-300">
+                        {' '}
+                        ({verification.missingRequiredIdCount} ID)
                       </span>
                     )}
-                    {item.summary.columnStats
-                      .map((cs) => `${cs.colHeader}: ${cs.filledCount}/${cs.activeRowCount}`)
-                      .join(' · ')}
+                  </span>
+                  <span>
+                    Invalid values:{' '}
+                    <strong
+                      className={
+                        verification.invalidCount > 0
+                          ? 'text-red-700 dark:text-red-400'
+                          : 'text-[var(--text-primary)]'
+                      }
+                    >
+                      {verification.invalidCount}
+                    </strong>
+                  </span>
+                  <span>
+                    Duplicate IDs:{' '}
+                    <strong
+                      className={
+                        verification.duplicateGroupCount > 0
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : 'text-[var(--text-primary)]'
+                      }
+                    >
+                      {verification.duplicateGroupCount}
+                    </strong>
+                  </span>
+                  {verification.calculationErrorCount > 0 && (
+                    <span>
+                      Calc errors:{' '}
+                      <strong className="text-red-700 dark:text-red-400">
+                        {verification.calculationErrorCount}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowColumnCompletion((v) => !v)}
+                    className="text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline"
+                  >
+                    {showColumnCompletion ? 'Hide columns' : 'Column counts'}
+                  </button>
+                </div>
+
+                {showColumnCompletion && (
+                  <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1.5">
+                    {verification.sheets.map((item) => (
+                      <div key={item.sheetId} className="text-[11px] text-[var(--text-secondary)]">
+                        {verification.sheets.length > 1 && (
+                          <span className="font-semibold text-[var(--text-primary)] mr-1.5">
+                            {item.sheetName}:
+                          </span>
+                        )}
+                        {item.summary.columnStats
+                          .map((cs) => `${cs.colHeader}: ${cs.filledCount}/${cs.activeRowCount}`)
+                          .join(' · ')}
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
             )}
           </section>
@@ -540,9 +572,9 @@ export function DoneModal({
           </section>
 
           {/* Step 2: Explicit Finalization */}
-          <section className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Step 2 · Confirm Saved &amp; Erase Local Data
+          <section className="pt-4 border-t border-[var(--border-subtle)] space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              Step 2 · Optional Local Cleanup (After Verifying Downloads)
             </h3>
 
             {finalizeError && (
@@ -558,7 +590,7 @@ export function DoneModal({
             {allExported ? (
               <div className="p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/25 space-y-2.5">
                 <p className="text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
-                  All {sessions.length === 1 ? 'sheet is' : `${sessions.length} sheets are`} exported at the latest revision. Verify your downloaded files opened cleanly, then confirm finalization below.
+                  All {sessions.length === 1 ? 'sheet is' : `${sessions.length} sheets are`} exported at the latest revision. Check your downloaded files opened cleanly, then confirm below if you want to erase local browser storage.
                 </p>
                 <label className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-950 dark:text-emerald-100 cursor-pointer">
                   <input
@@ -576,7 +608,7 @@ export function DoneModal({
                 <p className="leading-relaxed">
                   {anyExported
                     ? 'Some sheets have not been exported at their current version. Export them above before erasing local data.'
-                    : 'No up-to-date export has completed yet. Download your sheets above before finalizing.'}
+                    : 'No up-to-date export has completed yet. Download your sheets above; your workspace stays intact until you confirm erasure.'}
                 </p>
 
                 {!confirmUnexportedErase ? (
@@ -607,7 +639,7 @@ export function DoneModal({
                         type="button"
                         disabled={busy}
                         onClick={() => setConfirmUnexportedErase(false)}
-                        className="px-3 py-1.5 font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                        className="px-3 py-1.5 font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                       >
                         Cancel
                       </button>
@@ -619,12 +651,12 @@ export function DoneModal({
           </section>
         </div>
 
-        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5 shrink-0">
+        <div className="px-6 py-4 bg-[var(--bg-surface-alt)] border-t border-[var(--border-subtle)] flex items-center justify-end gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
+            className="px-4 py-2 text-xs font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 transition-colors"
           >
             Back to Workspace
           </button>
@@ -635,7 +667,7 @@ export function DoneModal({
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white disabled:opacity-40 transition-colors"
           >
             <Check className="w-3.5 h-3.5" />
-            <span>{busy ? 'Erasing...' : 'Finalize & Erase Local Data'}</span>
+            <span>{busy ? 'Erasing...' : 'Erase Local Workspace'}</span>
           </button>
         </div>
       </div>

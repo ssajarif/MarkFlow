@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowDownToLine,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
@@ -19,6 +20,7 @@ import {
   getEditableColumnIndices,
   getFirstEditableColumnIndex,
   isAllowedKeyword,
+  reconcileKeypadKeywords,
   validateCellValue,
 } from '../utils/seqAndSuffix';
 import {
@@ -211,6 +213,37 @@ export function FastEntryMonitor({
     if (target !== activeRow) {
       onSetCursor(target, activeCol);
     }
+  }
+
+  function jumpToLatestRow() {
+    commitSuffixIfNeeded(activeCol);
+    const lastRowIndex = Math.max(0, rows.length - 1);
+    if (activeRow >= lastRowIndex) return;
+    const targetCol = editableCols.includes(activeCol)
+      ? activeCol
+      : getFirstEditableColumnIndex(config);
+    onSetCursor(lastRowIndex, targetCol);
+  }
+
+  function handleInsertKeypadKeyword(kw: string) {
+    const colCfg = config.columns[activeCol];
+    if (!colCfg || colCfg.mode === 'calculated') return;
+    if (colCfg.mode === 'suffix') {
+      suffixRawRef.current = kw;
+      setSuffixRaw(kw);
+    }
+    onUpdateCell(activeRow, activeCol, kw);
+    requestAnimationFrame(() => {
+      const el = inputRefs.current[activeCol];
+      if (el) {
+        el.focus({ preventScroll: true });
+        try {
+          el.setSelectionRange(kw.length, kw.length);
+        } catch {
+          // ignore
+        }
+      }
+    });
   }
 
   function updateSuffixRaw(colIdx: number, colCfg: ColumnConfig, nextRaw: string) {
@@ -467,11 +500,12 @@ export function FastEntryMonitor({
   }
 
   const mobileNumpadActive = isMobile && !useSystemKeyboard;
-  const activeAllowedKeywords =
-    activeColConfig?.validation?.enabled
-      ? (activeColConfig.validation.allowedKeywords ?? [])
-          .map((k) => k.trim())
-          .filter((k) => k.length > 0)
+  const activeKeypadKeywords =
+    activeColConfig?.mode !== 'calculated' && activeColConfig?.validation?.enabled
+      ? reconcileKeypadKeywords(
+          activeColConfig.validation.allowedKeywords,
+          activeColConfig.validation.keypadKeywords
+        )
       : [];
 
   return (
@@ -534,7 +568,7 @@ export function FastEntryMonitor({
                 onClick={() => jumpToIssueList(verification.blankRequiredCells)}
                 className="font-medium text-amber-700 dark:text-amber-400 hover:underline tabular-nums"
               >
-                {verification.blankRequiredCells.length} blank req
+                {verification.blankRequiredCells.length} missing req
               </button>
             </>
           )}
@@ -601,17 +635,17 @@ export function FastEntryMonitor({
                 className={`group min-w-0 overflow-hidden rounded-2xl border p-3.5 sm:p-6 transition-colors ${
                   isCalculated ? 'cursor-default border-dashed' : 'cursor-text'
                 } ${
-                  hasError
+                    hasError
                     ? 'border-red-600 dark:border-red-500 bg-red-50/40 dark:bg-red-950/20 ring-4 ring-red-600/15'
                     : isCalculated
-                      ? 'border-slate-300 dark:border-slate-700 bg-slate-100/95 dark:bg-slate-800/45'
+                      ? 'border-[var(--border-strong)] bg-[var(--bg-surface-alt)]'
                       : isDuplicate
                         ? 'border-amber-500 dark:border-amber-500 bg-amber-50/35 dark:bg-amber-950/20 ring-4 ring-amber-500/15'
                         : isActive
-                          ? 'border-blue-600 dark:border-blue-500 bg-white dark:bg-slate-900 ring-4 ring-blue-600/15 dark:ring-blue-500/20'
+                          ? 'border-blue-600 dark:border-blue-500 bg-[var(--bg-input)] ring-4 ring-blue-600/15 dark:ring-blue-500/20 shadow-xs'
                           : isBlankRequired
                             ? 'border-amber-400 dark:border-amber-600 bg-amber-50/20 dark:bg-amber-950/10'
-                            : 'border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-700'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
@@ -778,49 +812,26 @@ export function FastEntryMonitor({
                 )}
                 {!hasError && !isDuplicate && isBlankRequired && (
                   <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-400">
-                    Required field is blank
+                    Required value is missing
                   </p>
                 )}
               </div>
             );
           })}
         </div>
-
-        {activeAllowedKeywords.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="Allowed keyword shortcuts">
-            {activeAllowedKeywords.map((kw) => (
-              <button
-                key={kw}
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  if (!activeColConfig) return;
-                  if (activeColConfig.mode === 'suffix') {
-                    suffixRawRef.current = kw;
-                    setSuffixRaw(kw);
-                  }
-                  onUpdateCell(activeRow, activeCol, kw);
-                }}
-                className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.97] transition-all touch-manipulation whitespace-nowrap"
-              >
-                {kw}
-              </button>
-            ))}
-          </div>
-        )}
       </section>
 
       {/* Mobile-Only Onscreen Numpad */}
       <section className="md:hidden space-y-2.5 pt-2 pb-[env(safe-area-inset-bottom)]" aria-label="Onscreen number pad">
         {/* Compact row controls above numpad */}
-        <div className="flex items-center justify-between gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => moveRow(-1)}
               disabled={activeRow === 0}
-              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation"
+              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <ArrowUp className="w-3.5 h-3.5" />
               <span>Prev</span>
@@ -830,10 +841,22 @@ export function FastEntryMonitor({
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => moveRow(1)}
               disabled={activeRow >= rows.length - 1}
-              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation"
+              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <ArrowDown className="w-3.5 h-3.5" />
               <span>Next</span>
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={jumpToLatestRow}
+              disabled={activeRow >= rows.length - 1}
+              aria-label="Jump to latest row"
+              title="Jump to last row"
+              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              <ArrowDownToLine className="w-3.5 h-3.5" />
+              <span>Latest</span>
             </button>
           </div>
 
@@ -842,7 +865,7 @@ export function FastEntryMonitor({
               type="button"
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => onAddRow(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 touch-manipulation"
+              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Row</span>
@@ -857,10 +880,10 @@ export function FastEntryMonitor({
                 }
               }}
               aria-pressed={useSystemKeyboard}
-              className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 touch-manipulation ${
+              className={`inline-flex items-center gap-1 min-h-[40px] px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                 useSystemKeyboard
                   ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400'
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
               }`}
             >
               <Keyboard className="w-3.5 h-3.5" />
@@ -868,6 +891,26 @@ export function FastEntryMonitor({
             </button>
           </div>
         </div>
+
+        {/* Custom keypad keyword buttons (available in both Numpad and ABC modes when configured for active column) */}
+        {activeKeypadKeywords.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-1.5 pt-0.5"
+            aria-label="Onscreen keypad keyword shortcuts"
+          >
+            {activeKeypadKeywords.map((kw) => (
+              <button
+                key={kw}
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => handleInsertKeypadKeyword(kw)}
+                className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.97] transition-all touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                {kw}
+              </button>
+            ))}
+          </div>
+        )}
 
         {!useSystemKeyboard && (
           <div className="grid grid-cols-4 grid-rows-4 gap-2 select-none touch-manipulation">
@@ -951,14 +994,14 @@ export function FastEntryMonitor({
       </section>
 
       {/* Desktop Bottom Row Controls & Shortcut Hint */}
-      <footer className="hidden md:block space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+      <footer className="hidden md:block space-y-4 pt-4 border-t border-[var(--border-subtle)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => moveRow(-1)}
               disabled={activeRow === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <ArrowUp className="w-3.5 h-3.5" />
               <span>Prev Row</span>
@@ -968,10 +1011,22 @@ export function FastEntryMonitor({
               type="button"
               onClick={() => moveRow(1)}
               disabled={activeRow >= rows.length - 1}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <ArrowDown className="w-3.5 h-3.5" />
               <span>Next Row</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={jumpToLatestRow}
+              disabled={activeRow >= rows.length - 1}
+              aria-label="Jump to latest row"
+              title="Jump to last row"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              <ArrowDownToLine className="w-3.5 h-3.5" />
+              <span>Latest</span>
             </button>
 
             {jumpOpen ? (
@@ -988,7 +1043,7 @@ export function FastEntryMonitor({
                     if (e.key === 'Escape') setJumpOpen(false);
                   }}
                   aria-label="Go to row number"
-                  className="w-20 px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-lg border border-blue-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none"
+                  className="w-20 px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-lg border border-blue-600 bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none"
                 />
               </form>
             ) : (
@@ -1002,7 +1057,7 @@ export function FastEntryMonitor({
                     jumpInputRef.current?.select();
                   });
                 }}
-                className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                className="px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 Go to Row...
               </button>

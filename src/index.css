@@ -13,10 +13,46 @@
   :root {
     --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+    /* Warm, low-glare cream light surfaces */
+    --bg-page: #F6F2E9;
+    --bg-surface: #FFFDF9;
+    --bg-surface-alt: #F3EFE5;
+    --bg-surface-rowhdr: #EDE7DA;
+    --bg-subtle: #EFEAE0;
+    --bg-input: #FFFFFF;
+    --text-primary: #17191E;
+    --text-secondary: #4B5260;
+    --text-muted: #687080;
+    --border-subtle: #DFD8CA;
+    --border-strong: #C9C0AE;
+    --ring-focus: #2563EB;
+  }
+
+  .dark {
+    --bg-page: #0B101B;
+    --bg-surface: #111827;
+    --bg-surface-alt: #161F31;
+    --bg-surface-rowhdr: #141D2E;
+    --bg-subtle: #1A2438;
+    --bg-input: #090E17;
+    --text-primary: #F1F5F9;
+    --text-secondary: #CBD5E1;
+    --text-muted: #94A3B8;
+    --border-subtle: #243044;
+    --border-strong: #334155;
+    --ring-focus: #60A5FA;
   }
 
   html {
     font-family: var(--font-sans);
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+  }
+
+  body {
+    background-color: var(--bg-page);
+    color: var(--text-primary);
   }
 
   .font-mono-tabular {
@@ -27,6 +63,15 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

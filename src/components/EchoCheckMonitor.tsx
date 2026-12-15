@@ -280,10 +280,10 @@ export function EchoCheckMonitor({
   return (
     <main className="min-h-[calc(100dvh-5.25rem)] md:min-h-[calc(100vh-3.5rem)] flex flex-col justify-between max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-10">
       {/* Header & Timing Controls */}
-      <div className="space-y-4 pb-6 border-b border-slate-200 dark:border-slate-800">
+      <div className="space-y-4 pb-6 border-b border-[var(--border-subtle)]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)]">
               Echo Check Sequence
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
@@ -348,7 +348,7 @@ export function EchoCheckMonitor({
 
         {/* Adjustable Speed & Pause Controls */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
             <div className="flex items-center justify-between text-xs mb-2">
               <span className="font-medium text-slate-600 dark:text-slate-400">
                 Display Duration (Speed)
@@ -375,7 +375,7 @@ export function EchoCheckMonitor({
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
             <div className="flex items-center justify-between text-xs mb-2">
               <span className="font-medium text-slate-600 dark:text-slate-400">
                 Pause Between Items
@@ -402,7 +402,7 @@ export function EchoCheckMonitor({
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col justify-between">
+          <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col justify-between">
             <span className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-2">
               Jump to Row
             </span>
@@ -462,7 +462,7 @@ export function EchoCheckMonitor({
             className={`min-w-0 overflow-hidden rounded-2xl border p-5 sm:p-12 min-h-[200px] sm:min-h-[220px] flex flex-col justify-between transition-colors ${
               (editing ? !editValidation.valid : !inPauseGap && (!currentItemValidation.valid || Boolean(currentCalcError)))
                 ? 'border-red-600 dark:border-red-500 bg-red-50/40 dark:bg-red-950/20'
-                : 'border-blue-600/40 dark:border-blue-500/40 bg-white dark:bg-slate-900'
+                : 'border-blue-600/40 dark:border-blue-500/40 bg-[var(--bg-surface)]'
             }`}
           >
             <div className="flex items-center justify-between gap-4 mb-4">
@@ -619,7 +619,7 @@ export function EchoCheckMonitor({
       )}
 
       {/* Playback Controls Footer */}
-      <footer className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+      <footer className="pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <button
             type="button"

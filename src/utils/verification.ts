@@ -504,8 +504,8 @@ export function describeSheetVerificationWarnings(summary: SheetVerificationSumm
     const otherCount = summary.blankRequiredCells.length - idCount;
     if (idCount > 0 && otherCount > 0) {
       parts.push(
-        `${idCount} missing required ${idCount === 1 ? 'ID' : 'IDs'} and ${otherCount} other blank required ${
-          otherCount === 1 ? 'cell' : 'cells'
+        `${idCount} missing required ${idCount === 1 ? 'ID' : 'IDs'} and ${otherCount} other missing required ${
+          otherCount === 1 ? 'value' : 'values'
         }`
       );
     } else if (idCount > 0) {
@@ -514,7 +514,7 @@ export function describeSheetVerificationWarnings(summary: SheetVerificationSumm
       );
     } else {
       parts.push(
-        `${otherCount} blank required ${otherCount === 1 ? 'cell' : 'cells'}`
+        `${otherCount} missing required ${otherCount === 1 ? 'value' : 'values'}`
       );
     }
   }

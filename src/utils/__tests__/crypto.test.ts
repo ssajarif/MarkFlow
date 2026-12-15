@@ -84,9 +84,8 @@ describe('crypto & password policy', () => {
       decryptEnvelopeWithPassword({ ...env, aad: 'tampered' }, 'pass123', testCrypto)
     ).rejects.toBeInstanceOf(VaultCorruptedError);
 
-    // Flip last character of valid ciphertext
-    const tamperedCt =
-      env.ct.slice(0, -2) + (env.ct.slice(-2, -1) === 'A' ? 'B' : 'A') + env.ct.slice(-1);
+    // Flip first character of valid ciphertext so decoded bytes deterministically change
+    const tamperedCt = (env.ct[0] === 'A' ? 'B' : 'A') + env.ct.slice(1);
     await expect(
       decryptEnvelopeWithPassword({ ...env, ct: tamperedCt }, 'pass123', testCrypto)
     ).rejects.toBeInstanceOf(VaultAuthenticationError);

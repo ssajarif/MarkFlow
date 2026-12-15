@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Marks Entry — Fast Exam Script Data Entry</title>
+    <title>MarkFlow — Fast, reliable examination marks entry</title>
     <meta
       name="description"
-      content="Fast offline exam script data entry with sequential ID prefilling, giant single-row monitor, CSV/XLSX/XLS export, and sequential echo check."
+      content="MarkFlow helps examiners enter, verify, calculate, and export examination marks offline with sequential ID prefilling, Fast Entry, Echo Check, and encrypted browser recovery."
     />
-    <meta property="og:title" content="Marks Entry — Fast Exam Script Data Entry" />
+    <meta property="og:title" content="MarkFlow — Fast, reliable examination marks entry" />
     <meta
       property="og:description"
-      content="Fast offline exam script data entry with sequential ID prefilling, giant single-row monitor, CSV/XLSX/XLS export, and sequential echo check."
+      content="MarkFlow helps examiners enter, verify, calculate, and export examination marks offline with sequential ID prefilling, Fast Entry, Echo Check, and encrypted browser recovery."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -19,15 +19,21 @@
       (function () {
         try {
           var saved = localStorage.getItem('scriptentry_theme');
-          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (saved === 'dark' || (!saved && prefersDark)) {
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var effectiveDark = saved === 'dark' || (saved !== 'light' && prefersDark);
+          if (effectiveDark) {
             document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          } else {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.style.colorScheme = 'light';
           }
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-blue-600/20 selection:text-blue-900 dark:selection:bg-blue-500/30 dark:selection:text-blue-100">
+  <body class="bg-[#F6F2E9] text-[#17191E] dark:bg-[#0B101B] dark:text-slate-100 antialiased selection:bg-blue-600/20 selection:text-blue-900 dark:selection:bg-blue-500/30 dark:selection:text-blue-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

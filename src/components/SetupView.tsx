@@ -34,6 +34,7 @@ import {
   planPresetApplication,
   PresetApplicationPlan,
   PresetId,
+  reconcileKeypadKeywords,
 } from '../utils/seqAndSuffix';
 import { isIdentifierColumn } from '../utils/verification';
 
@@ -107,18 +108,22 @@ export function SetupView({
       .filter((s) => s.length > 0);
   }
 
-  function getUniqueNonNumericKeywords(keywords: string[]): string[] {
+  function getUniqueKeywords(keywords: string[]): string[] {
     const seen = new Set<string>();
     const out: string[] = [];
     for (const raw of keywords) {
       const trimmed = raw.trim();
-      if (!trimmed || STRICT_DECIMAL_REGEX.test(trimmed)) continue;
+      if (!trimmed) continue;
       const norm = trimmed.toLowerCase();
       if (seen.has(norm)) continue;
       seen.add(norm);
       out.push(trimmed);
     }
     return out;
+  }
+
+  function getUniqueNonNumericKeywords(keywords: string[]): string[] {
+    return getUniqueKeywords(keywords).filter((kw) => !STRICT_DECIMAL_REGEX.test(kw));
   }
 
   function pruneKeywordValues(
@@ -398,12 +403,12 @@ export function SetupView({
 
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 pb-16">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[var(--border-subtle)]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
             Sheet Setup
           </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Configure columns, sequential prefilling, last-digit entry, and row headers before entering scores.
           </p>
         </div>
@@ -411,7 +416,7 @@ export function SetupView({
         <button
           type="button"
           onClick={() => onApplySetup(buildFinalConfig(), forceRefill, true)}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
         >
           <span>{session.setupCompleted ? 'Apply & Open Entry' : 'Start Fast Entry'}</span>
           <ArrowRight className="w-4 h-4" />
@@ -423,21 +428,21 @@ export function SetupView({
           <button
             type="button"
             onClick={() => applyPreset('id-score')}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             Preset: ID + Score
           </button>
           <button
             type="button"
             onClick={() => applyPreset('seq-multi')}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             Preset: ID + Q1–Q4
           </button>
           <button
             type="button"
             onClick={() => applyPreset('suffix-score')}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             Preset: Last-Digits ID
           </button>
@@ -447,7 +452,7 @@ export function SetupView({
           <button
             type="button"
             onClick={onTriggerImport}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100/80 dark:hover:bg-blue-900/50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100/80 dark:hover:bg-blue-900/50 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Import CSV / Excel</span>
@@ -541,7 +546,7 @@ export function SetupView({
           <div className="sm:col-span-2">
             <label
               htmlFor="sheet-name"
-              className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2"
+              className="block text-sm font-medium text-[var(--text-secondary)] mb-2"
             >
               Exam / Batch Name
             </label>
@@ -551,14 +556,14 @@ export function SetupView({
               value={config.name}
               onChange={(e) => setConfig({ ...config, name: e.target.value })}
               placeholder="e.g. PHY201 Midterm Scripts"
-              className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+              className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
             />
           </div>
 
           <div>
             <label
               htmlFor="column-count"
-              className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2"
+              className="block text-sm font-medium text-[var(--text-secondary)] mb-2"
             >
               Number of Columns
             </label>
@@ -567,7 +572,7 @@ export function SetupView({
                 type="button"
                 onClick={() => setColumnCount(config.columns.length - 1)}
                 aria-label="Decrease columns"
-                className="p-2.5 rounded-l-lg border border-r-0 border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                className="p-2.5 rounded-l-lg border border-r-0 border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:opacity-90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <Minus className="w-4 h-4" />
               </button>
@@ -585,13 +590,13 @@ export function SetupView({
                   }
                 }}
                 onBlur={() => setColCountText(String(config.columns.length))}
-                className="w-full text-center font-mono tabular-nums py-2 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full text-center font-mono tabular-nums py-2 text-sm border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
               <button
                 type="button"
                 onClick={() => setColumnCount(config.columns.length + 1)}
                 aria-label="Increase columns"
-                className="p-2.5 rounded-r-lg border border-l-0 border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                className="p-2.5 rounded-r-lg border border-l-0 border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:opacity-90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -602,10 +607,10 @@ export function SetupView({
         {/* Columns Configuration */}
         <section>
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Column Headers & Entry Rules
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              Column Headers &amp; Entry Rules
             </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-[var(--text-muted)]">
               {config.columns.length} {config.columns.length === 1 ? 'column' : 'columns'} configured
             </span>
           </div>
@@ -637,7 +642,7 @@ export function SetupView({
                 <button
                   type="button"
                   onClick={() => setPendingDropCols(null)}
-                  className="px-3 py-1.5 font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                  className="px-3 py-1.5 font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                 >
                   Cancel
                 </button>
@@ -645,19 +650,27 @@ export function SetupView({
             </div>
           )}
 
-          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
+          <div className="overflow-hidden divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-xl bg-[var(--bg-surface)] shadow-xs">
             {config.columns.map((col, idx) => {
               const colLabel = col.header.trim() || `Column ${idx + 1}`;
               return (
-              <div key={col.id} className="p-4 sm:p-5 space-y-4">
+              <div
+                key={col.id}
+                data-column-card-index={idx}
+                className={`p-4 sm:p-5 space-y-4 transition-colors ${
+                  idx % 2 === 0
+                    ? 'bg-[var(--bg-surface)]'
+                    : 'bg-[var(--bg-surface-alt)]'
+                }`}
+              >
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
                   <div className="sm:col-span-4">
                     <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      <label className="block text-xs font-medium text-[var(--text-secondary)]">
                         Column {idx + 1} Header
                       </label>
                       {col.header.trim() === '' && (
-                        <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                        <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
                           Header missing
                         </span>
                       )}
@@ -667,10 +680,10 @@ export function SetupView({
                       value={col.header}
                       onChange={(e) => updateColumn(idx, { header: e.target.value })}
                       placeholder={`Enter header for Column ${idx + 1}`}
-                      className={`w-full px-3 py-2 text-sm font-medium rounded-lg border bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+                      className={`w-full px-3 py-2 text-sm font-medium rounded-lg border bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600 ${
                         col.header.trim() === ''
-                          ? 'border-amber-400 dark:border-amber-500 ring-1 ring-amber-400/50'
-                          : 'border-slate-300 dark:border-slate-700'
+                          ? 'border-amber-500 ring-1 ring-amber-400/50'
+                          : 'border-[var(--border-strong)]'
                       }`}
                     />
                   </div>
@@ -1084,14 +1097,14 @@ export function SetupView({
                       <span>Student ID / Identifier column</span>
                     </label>
 
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={Boolean(col.required)}
                         onChange={(e) => updateColumn(idx, { required: e.target.checked })}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                        className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
                       />
-                      <span>Required (flag blank cells)</span>
+                      <span>Required (flag missing values)</span>
                     </label>
 
                     <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer">
@@ -1194,18 +1207,26 @@ export function SetupView({
                             type="button"
                             onClick={() => {
                               const defaults = ['Absent', 'Cancelled', 'Expelled'];
+                              const reconciledKeypad = reconcileKeypadKeywords(
+                                defaults,
+                                col.validation!.keypadKeywords
+                              );
+                              const { keypadKeywords: _prevKp, ...restValidation } = col.validation!;
                               setKeywordDrafts((prev) => ({
                                 ...prev,
                                 [col.id]: defaults.join(', '),
                               }));
                               updateColumn(idx, {
                                 validation: {
-                                  ...col.validation!,
+                                  ...restValidation,
                                   allowedKeywords: defaults,
                                   keywordValues: pruneKeywordValues(
                                     col.validation!.keywordValues,
                                     defaults
                                   ),
+                                  ...(reconciledKeypad.length > 0
+                                    ? { keypadKeywords: reconciledKeypad }
+                                    : {}),
                                 },
                               });
                             }}
@@ -1223,21 +1244,122 @@ export function SetupView({
                           onChange={(e) => {
                             const raw = e.target.value;
                             const nextKeywords = parseKeywords(raw);
+                            const reconciledKeypad = reconcileKeypadKeywords(
+                              nextKeywords,
+                              col.validation!.keypadKeywords
+                            );
+                            const { keypadKeywords: _prevKp, ...restValidation } = col.validation!;
                             setKeywordDrafts((prev) => ({ ...prev, [col.id]: raw }));
                             updateColumn(idx, {
                               validation: {
-                                ...col.validation!,
+                                ...restValidation,
                                 allowedKeywords: nextKeywords,
                                 keywordValues: pruneKeywordValues(
                                   col.validation!.keywordValues,
                                   nextKeywords
                                 ),
+                                ...(reconciledKeypad.length > 0
+                                  ? { keypadKeywords: reconciledKeypad }
+                                  : {}),
                               },
                             });
                           }}
                           placeholder="e.g. Absent, Cancelled, Expelled"
-                          className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                          className="w-full px-2.5 py-1.5 text-xs rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                         />
+
+                        {(() => {
+                          const uniqueKeywords = getUniqueKeywords(
+                            col.validation.allowedKeywords ?? []
+                          );
+                          if (uniqueKeywords.length === 0) return null;
+                          const selectedKeypad = reconcileKeypadKeywords(
+                            uniqueKeywords,
+                            col.validation.keypadKeywords
+                          );
+                          const selectedLower = new Set(
+                            selectedKeypad.map((k) => k.toLowerCase())
+                          );
+
+                          const setKeypadSelection = (nextSelected: string[]) => {
+                            const reconciled = reconcileKeypadKeywords(uniqueKeywords, nextSelected);
+                            const { keypadKeywords: _prevKp, ...restValidation } = col.validation!;
+                            updateColumn(idx, {
+                              validation: {
+                                ...restValidation,
+                                ...(reconciled.length > 0 ? { keypadKeywords: reconciled } : {}),
+                              },
+                            });
+                          };
+
+                          return (
+                            <div
+                              role="group"
+                              aria-label={`Fast Entry keypad keywords for ${colLabel}`}
+                              className="mt-2.5 space-y-1.5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[11px] text-[var(--text-muted)]">
+                                  Show on Fast Entry keypad (optional · none selected by default)
+                                </span>
+                                <div className="flex items-center gap-2 text-[11px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => setKeypadSelection(uniqueKeywords)}
+                                    className="font-medium text-blue-700 dark:text-blue-400 hover:underline"
+                                  >
+                                    Select all
+                                  </button>
+                                  <span aria-hidden="true" className="text-[var(--text-muted)]">
+                                    ·
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setKeypadSelection([])}
+                                    className="font-medium text-[var(--text-secondary)] hover:underline"
+                                  >
+                                    Clear
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                {uniqueKeywords.map((kw) => {
+                                  const normKey = kw.toLowerCase();
+                                  const checked = selectedLower.has(normKey);
+                                  return (
+                                    <label
+                                      key={normKey}
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs cursor-pointer transition-colors ${
+                                        checked
+                                          ? 'border-blue-400 dark:border-blue-700 bg-blue-50/75 dark:bg-blue-950/35 text-[var(--text-primary)] font-medium'
+                                          : 'border-[var(--border-subtle)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={(e) => {
+                                          if (e.target.checked) {
+                                            setKeypadSelection([...selectedKeypad, kw]);
+                                          } else {
+                                            setKeypadSelection(
+                                              selectedKeypad.filter(
+                                                (existingKw) =>
+                                                  existingKw.toLowerCase() !== normKey
+                                              )
+                                            );
+                                          }
+                                        }}
+                                        className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
+                                      />
+                                      <span>{kw}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         {(() => {
                           const mappableKeywords = getUniqueNonNumericKeywords(
@@ -1246,7 +1368,7 @@ export function SetupView({
                           if (mappableKeywords.length === 0) return null;
                           return (
                             <div className="mt-2.5 space-y-1.5">
-                              <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                              <span className="block text-[11px] text-[var(--text-muted)]">
                                 Numeric value for calculations (optional · leave blank to flag an error)
                               </span>
                               <div className="flex flex-wrap gap-2">
@@ -1256,10 +1378,10 @@ export function SetupView({
                                   return (
                                     <label
                                       key={normKey}
-                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-700 dark:text-slate-200"
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] text-xs text-[var(--text-primary)]"
                                     >
                                       <span className="font-medium">{kw}</span>
-                                      <span aria-hidden="true" className="text-slate-400">
+                                      <span aria-hidden="true" className="text-[var(--text-muted)]">
                                         →
                                       </span>
                                       <input
@@ -1291,7 +1413,7 @@ export function SetupView({
                                           });
                                         }}
                                         placeholder="Unset"
-                                        className="w-16 px-1.5 py-0.5 text-xs font-mono tabular-nums rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                                        className="w-16 px-1.5 py-0.5 text-xs font-mono tabular-nums rounded border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)]"
                                       />
                                     </label>
                                   );
@@ -1313,11 +1435,14 @@ export function SetupView({
 
         {/* Row Headers & Navigation Behavior */}
         <section className="space-y-4">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Row Headers & Entry Preferences
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">
+            Row Headers &amp; Entry Preferences
           </h2>
 
-          <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-5">
+          <div
+            data-row-headers-section="true"
+            className="p-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-rowhdr)] space-y-5 shadow-xs"
+          >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label

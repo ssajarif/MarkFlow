@@ -481,10 +481,10 @@ export function SheetGridView({
           summary.invalidCells.length > 0 ||
           summary.calculationErrors.length > 0 ||
           summary.duplicateGroups.length > 0
-            ? 'border-amber-300 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/20'
+            ? 'border-amber-300 dark:border-amber-800/80 bg-amber-50/55 dark:bg-amber-950/20'
             : summary.blankRequiredCells.length > 0
-              ? 'border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/15'
-              : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+              ? 'border-amber-200 dark:border-amber-900/60 bg-amber-50/45 dark:bg-amber-950/15'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -545,12 +545,12 @@ export function SheetGridView({
             </strong>
           </span>
           <span>
-            Blank required:{' '}
+            Missing required values:{' '}
             <strong
               className={
                 summary.blankRequiredCells.length > 0
                   ? 'text-amber-700 dark:text-amber-300'
-                  : 'text-slate-900 dark:text-slate-100'
+                  : 'text-[var(--text-primary)]'
               }
             >
               {summary.blankRequiredCells.length}
@@ -679,9 +679,9 @@ export function SheetGridView({
               <button
                 type="button"
                 onClick={() => stepIssueList(summary.blankRequiredCells, 'next')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 font-medium rounded-md border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                className="inline-flex items-center gap-1 px-2.5 py-1 font-medium rounded-md border border-amber-300 dark:border-amber-800 bg-[var(--bg-surface)] text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40"
               >
-                <span>Next Blank Required ({summary.blankRequiredCells.length})</span>
+                <span>Next Missing Required ({summary.blankRequiredCells.length})</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -738,11 +738,11 @@ export function SheetGridView({
                   {colStat.colHeader}
                   {colStat.isIdentifier ? ' (ID)' : ''}
                 </div>
-                <div className="text-slate-500 dark:text-slate-400">
+                <div className="text-[var(--text-muted)]">
                   {colStat.filledCount}/{colStat.activeRowCount} filled
                   {colStat.invalidCount > 0 ? ` · ${colStat.invalidCount} invalid` : ''}
                   {colStat.blankRequiredCount > 0
-                    ? ` · ${colStat.blankRequiredCount} blank req`
+                    ? ` · ${colStat.blankRequiredCount} missing req`
                     : ''}
                 </div>
               </div>
@@ -757,7 +757,7 @@ export function SheetGridView({
             <button
               type="button"
               onClick={openCalcModal}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <Calculator className="w-3.5 h-3.5" />
               <span>Edit/Insert Calculated Column</span>
@@ -766,10 +766,10 @@ export function SheetGridView({
         )}
 
         {/* High-density tabular spreadsheet grid */}
-        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         <table className="w-full border-collapse text-left">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-xs font-semibold text-slate-600 dark:text-slate-400">
+            <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-xs font-semibold text-[var(--text-secondary)]">
               <th className="py-2.5 px-3 w-14 text-right tabular-nums">#</th>
               <th className="py-2.5 px-3 whitespace-nowrap">Row Header</th>
               {config.columns.map((col, cIdx) => (
@@ -984,14 +984,14 @@ export function SheetGridView({
             <form
               onSubmit={handleConfirmCalcModal}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl overflow-hidden flex flex-col max-h-[90vh]"
+              className="w-full max-w-md rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl overflow-hidden flex flex-col max-h-[90dvh]"
             >
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border-subtle)] shrink-0">
                 <div className="flex items-center gap-2">
                   <Calculator className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
                   <h2
                     id="edit-insert-calc-modal-title"
-                    className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+                    className="text-sm font-semibold text-[var(--text-primary)]"
                   >
                     Edit/Insert Calculated Column
                   </h2>
@@ -1000,7 +1000,7 @@ export function SheetGridView({
                   type="button"
                   onClick={() => setCalcModalOpen(false)}
                   aria-label="Cancel"
-                  className="p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                 >
                   <X className="w-4 h-4" />
                 </button>

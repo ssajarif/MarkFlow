@@ -93,11 +93,11 @@ export function RestoreBackupModal({
       }}
     >
       <div
-        className="w-full max-w-xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl overflow-hidden max-h-[90vh] flex flex-col"
+        className="w-full max-w-xl rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <FileArchive className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
             <h2
@@ -308,7 +308,7 @@ export function RestoreBackupModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5 shrink-0">
+        <div className="px-6 py-4 bg-[var(--bg-surface-alt)] border-t border-[var(--border-subtle)] flex items-center justify-between gap-2.5 shrink-0">
           <div>
             {!loading && !parseError && (
               <button

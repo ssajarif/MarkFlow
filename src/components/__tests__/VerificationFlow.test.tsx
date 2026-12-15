@@ -67,7 +67,7 @@ describe('Examination Verification UI workflows', () => {
     expect(summarySection).toHaveTextContent(/Total rows:\s*3/i);
     expect(summarySection).toHaveTextContent(/Populated rows:\s*3/i);
     expect(summarySection).toHaveTextContent(/Incomplete rows:\s*1/i);
-    expect(summarySection).toHaveTextContent(/Blank required:\s*1/i);
+    expect(summarySection).toHaveTextContent(/Missing required values:\s*1/i);
     expect(summarySection).toHaveTextContent(/1 missing ID/i);
     expect(summarySection).toHaveTextContent(/Invalid values:\s*1/i);
     expect(summarySection).toHaveTextContent(/Duplicate IDs:\s*1/i);
@@ -149,6 +149,8 @@ describe('Examination Verification UI workflows', () => {
     );
 
     const summary = screen.getByRole('region', { name: /Pre-export verification summary/i });
+    expect(summary).toHaveTextContent(/1 item needs attention/i);
+    fireEvent.click(within(summary).getByRole('button', { name: /View verification details/i }));
     expect(summary).toHaveTextContent(/Duplicate IDs:\s*1/i);
 
     fireEvent.click(screen.getByRole('button', { name: /Download All Sheets/i }));
@@ -251,7 +253,7 @@ describe('Examination Verification UI workflows', () => {
     );
 
     const idCheckboxes = screen.getAllByRole('checkbox', { name: /Student ID \/ Identifier column/i });
-    const reqCheckboxes = screen.getAllByRole('checkbox', { name: /Required \(flag blank cells\)/i });
+    const reqCheckboxes = screen.getAllByRole('checkbox', { name: /Required \(flag missing values\)/i });
 
     expect(idCheckboxes[0]).not.toBeChecked();
     fireEvent.click(idCheckboxes[0]);

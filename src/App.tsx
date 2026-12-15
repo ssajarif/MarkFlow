@@ -11,6 +11,7 @@ import { SetupView } from './components/SetupView';
 import { SheetGridView } from './components/SheetGridView';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { TopBar } from './components/TopBar';
+import { WelcomeView } from './components/WelcomeView';
 import {
   AppMode,
   DecryptedWorkspacePayload,
@@ -61,14 +62,17 @@ import {
   updateSessionCellValue,
 } from './utils/seqAndSuffix';
 import {
+  applyThemeToDocument,
   clearLegacyPlaintextStorage,
   clearWorkspaceStorage,
   DEFAULT_ECHO_SETTINGS,
   DEFAULT_SECURITY_SETTINGS,
   inspectStoredWorkspace,
   loadTheme,
+  loadWelcomeDismissed,
   parseDecryptedWorkspacePayload,
   saveTheme,
+  saveWelcomeDismissed,
   writeEncryptedVault,
   writeSlotAndVerify,
 } from './utils/storage';
@@ -121,6 +125,8 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const [erasedNotice, setErasedNotice] = useState(false);
+  const [welcomeDismissed, setWelcomeDismissed] = useState<boolean>(() => loadWelcomeDismissed());
+  const [gettingStartedOpen, setGettingStartedOpen] = useState(false);
   const [pendingTopBarExport, setPendingTopBarExport] = useState<{
     session: SheetSession;
     format: 'csv' | 'xlsx' | 'xls';
@@ -189,10 +195,49 @@ export default function App() {
   const activeSession =
     sessions.find((s) => s.config.id === activeId) ?? sessions[0] ?? createInitialSession();
 
-  // Apply theme class to <html> and persist non-sensitive theme preference
+  // Apply resolved theme class to <html>, persist preference, and react to OS changes when System is active
   useEffect(() => {
     saveTheme(theme);
+    if (
+      theme !== 'system' ||
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
+      return;
+    }
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleOsThemeChange = (e: MediaQueryListEvent) => {
+      applyThemeToDocument('system', e.matches);
+    };
+    if (typeof media.addEventListener === 'function') {
+      media.addEventListener('change', handleOsThemeChange);
+      return () => media.removeEventListener('change', handleOsThemeChange);
+    }
+    if (typeof media.addListener === 'function') {
+      media.addListener(handleOsThemeChange);
+      return () => media.removeListener(handleOsThemeChange);
+    }
   }, [theme]);
+
+  const dismissWelcome = useCallback(() => {
+    saveWelcomeDismissed(true);
+    setWelcomeDismissed(true);
+  }, []);
+
+  const cycleTheme = useCallback(() => {
+    setTheme((t) => (t === 'system' ? 'light' : t === 'light' ? 'dark' : 'system'));
+  }, []);
+
+  const handleOpenNewWorkspaceFlow = useCallback(() => {
+    dismissWelcome();
+    pendingImportRef.current = null;
+    pendingRestoreRef.current = null;
+    setErasedNotice(false);
+    setDiscardError(null);
+    setPasswordModalMode('create');
+    setPasswordModalError(null);
+    setPasswordModalOpen(true);
+  }, [dismissWelcome]);
 
   const clearScheduledSave = useCallback(() => {
     if (saveTimerRef.current !== null) {
@@ -1312,7 +1357,7 @@ export default function App() {
 
       if (mod && !e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
-        setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+        cycleTheme();
         return;
       }
 
@@ -1326,6 +1371,7 @@ export default function App() {
         restoreOpen ||
         passwordModalOpen ||
         shortcutsOpen ||
+        gettingStartedOpen ||
         Boolean(pendingTopBarExport) ||
         Boolean(
           typeof document !== 'undefined' &&
@@ -1417,18 +1463,23 @@ export default function App() {
     restoreOpen,
     passwordModalOpen,
     shortcutsOpen,
+    gettingStartedOpen,
     pendingTopBarExport,
+    cycleTheme,
   ]);
 
   const historyAvailability = getHistoryAvailability(historyMap[activeSession.config.id]);
+  const showFirstRunWelcome =
+    vaultStatus === 'none' && !welcomeDismissed && !erasedNotice;
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="min-h-screen overflow-x-hidden bg-[var(--bg-page)] text-[var(--text-primary)] transition-colors">
       <TopBar
         mode={mode}
         onChangeMode={handleModeChange}
         theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onChangeTheme={setTheme}
+        onOpenGettingStarted={() => setGettingStartedOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onOpenDone={() => setDoneOpen(true)}
         onOpenSecurity={() => {
@@ -1542,34 +1593,43 @@ export default function App() {
       )}
 
       {vaultStatus !== 'unlocked' ? (
-        <RecoveryScreen
-          status={vaultStatus}
-          corruptedReason={corruptedReason}
-          unlockBusy={unlockBusy}
-          unlockError={unlockError}
-          discardError={discardError}
-          onUnlock={handleUnlockWorkspace}
-          onDiscardWorkspace={handleDiscardWorkspace}
-          onStartNewWorkspace={() => {
-            pendingImportRef.current = null;
-            pendingRestoreRef.current = null;
-            setErasedNotice(false);
-            setDiscardError(null);
-            setPasswordModalMode('create');
-            setPasswordModalError(null);
-            setPasswordModalOpen(true);
-          }}
-          onTriggerImport={handleTriggerImport}
-          onTriggerRestoreBackup={handleTriggerRestoreBackup}
-          onEncryptLegacyWorkspace={() => {
-            pendingImportRef.current = null;
-            pendingRestoreRef.current = null;
-            setDiscardError(null);
-            setPasswordModalMode('migrate');
-            setPasswordModalError(null);
-            setPasswordModalOpen(true);
-          }}
-        />
+        showFirstRunWelcome ? (
+          <WelcomeView
+            mode="first-run"
+            onStartNewWorkspace={handleOpenNewWorkspaceFlow}
+            onTriggerImport={() => {
+              dismissWelcome();
+              handleTriggerImport();
+            }}
+            onTriggerRestoreBackup={() => {
+              dismissWelcome();
+              handleTriggerRestoreBackup();
+            }}
+            onDismiss={dismissWelcome}
+          />
+        ) : (
+          <RecoveryScreen
+            status={vaultStatus}
+            corruptedReason={corruptedReason}
+            unlockBusy={unlockBusy}
+            unlockError={unlockError}
+            discardError={discardError}
+            onUnlock={handleUnlockWorkspace}
+            onDiscardWorkspace={handleDiscardWorkspace}
+            onStartNewWorkspace={handleOpenNewWorkspaceFlow}
+            onTriggerImport={handleTriggerImport}
+            onTriggerRestoreBackup={handleTriggerRestoreBackup}
+            onEncryptLegacyWorkspace={() => {
+              dismissWelcome();
+              pendingImportRef.current = null;
+              pendingRestoreRef.current = null;
+              setDiscardError(null);
+              setPasswordModalMode('migrate');
+              setPasswordModalError(null);
+              setPasswordModalOpen(true);
+            }}
+          />
+        )
       ) : (
         <>
           {mode === 'setup' && (
@@ -1751,6 +1811,13 @@ export default function App() {
 
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
+      {gettingStartedOpen && (
+        <WelcomeView
+          mode="guide"
+          onDismiss={() => setGettingStartedOpen(false)}
+        />
+      )}
+
       <DoneModal
         open={doneOpen}
         sessions={sessions}
@@ -1780,7 +1847,7 @@ export default function App() {
           onClick={() => setPendingTopBarExport(null)}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl p-5 space-y-4 text-xs"
+            className="w-full max-w-md rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl p-5 space-y-4 text-xs"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1.5">

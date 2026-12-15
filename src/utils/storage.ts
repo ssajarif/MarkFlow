@@ -11,6 +11,7 @@ import {
   StorageCleanupResult,
   ThemeMode,
   VaultInspectionResult,
+  VaultStatus,
   WorkspaceSecuritySettings,
 } from '../types';
 import { recalculateSessionCalculatedColumns } from './calculations';
@@ -20,6 +21,7 @@ import {
   createDefaultColumn,
   createInitialSession,
   makeId,
+  reconcileKeypadKeywords,
 } from './seqAndSuffix';
 
 export const VAULT_SLOT_A_KEY = 'marks_entry_vault_a_v1';
@@ -30,7 +32,8 @@ export const LEGACY_SESSIONS_KEY = 'scriptentry_sessions_v1';
 export const LEGACY_ACTIVE_ID_KEY = 'scriptentry_active_id_v1';
 export const LEGACY_ECHO_KEY = 'scriptentry_echo_v1';
 
-const THEME_KEY = 'scriptentry_theme';
+export const THEME_KEY = 'scriptentry_theme';
+export const WELCOME_DISMISSED_KEY = 'markflow_welcome_dismissed_v1';
 
 export const LEGACY_KEYS = [
   LEGACY_SESSIONS_KEY,
@@ -213,6 +216,23 @@ function validateAndMigrateColumn(
         keywordValues = normalizedMap;
       }
     }
+    if (
+      rawValidation.keypadKeywords !== undefined &&
+      !Array.isArray(rawValidation.keypadKeywords)
+    ) {
+      throw new VaultCorruptedError(
+        `${sheetLabel}: column ${idx + 1} has invalid keypadKeywords.`
+      );
+    }
+    const allowedKeywords = Array.isArray(rawValidation.allowedKeywords)
+      ? rawValidation.allowedKeywords.map((k) => String(k ?? '').trim()).filter(Boolean)
+      : [];
+    const keypadKeywords = Array.isArray(rawValidation.keypadKeywords)
+      ? reconcileKeypadKeywords(
+          allowedKeywords,
+          rawValidation.keypadKeywords.map((k) => String(k ?? '').trim()).filter(Boolean)
+        )
+      : [];
     validation = {
       enabled: Boolean(rawValidation.enabled),
       min: typeof rawValidation.min === 'string' ? rawValidation.min : '',
@@ -222,10 +242,9 @@ function validateAndMigrateColumn(
         typeof rawValidation.blockInvalidAdvance === 'boolean'
           ? rawValidation.blockInvalidAdvance
           : true,
-      allowedKeywords: Array.isArray(rawValidation.allowedKeywords)
-        ? rawValidation.allowedKeywords.map((k) => String(k ?? '').trim()).filter(Boolean)
-        : [],
+      allowedKeywords,
       ...(keywordValues ? { keywordValues } : {}),
+      ...(keypadKeywords.length > 0 ? { keypadKeywords } : {}),
     };
   }
 
@@ -898,28 +917,101 @@ export function writeEncryptedVault(
   return { ok: true, slot: targetSlot };
 }
 
-export function loadTheme(): ThemeMode {
+export function getSystemPrefersDark(): boolean {
   try {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved === 'dark' || saved === 'light') return saved;
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      return 'dark';
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
     }
   } catch {
     // ignore
   }
-  return 'light';
+  return false;
 }
 
-export function saveTheme(theme: ThemeMode): void {
+export function resolveEffectiveTheme(
+  theme: ThemeMode,
+  prefersDark: boolean = getSystemPrefersDark()
+): 'light' | 'dark' {
+  if (theme === 'dark') return 'dark';
+  if (theme === 'light') return 'light';
+  return prefersDark ? 'dark' : 'light';
+}
+
+export function applyThemeToDocument(
+  theme: ThemeMode,
+  prefersDark: boolean = getSystemPrefersDark()
+): 'light' | 'dark' {
+  const effective = resolveEffectiveTheme(theme, prefersDark);
   try {
-    localStorage.setItem(THEME_KEY, theme);
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+    if (typeof document !== 'undefined' && document.documentElement) {
+      if (effective === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+      document.documentElement.style.colorScheme = effective;
     }
   } catch {
     // ignore
   }
+  return effective;
+}
+
+export function loadTheme(storage: StorageLike | null = getBrowserStorage()): ThemeMode {
+  try {
+    const saved = storage?.getItem(THEME_KEY);
+    if (saved === 'dark' || saved === 'light' || saved === 'system') {
+      return saved;
+    }
+  } catch {
+    // ignore
+  }
+  return 'system';
+}
+
+export function saveTheme(
+  theme: ThemeMode,
+  storage: StorageLike | null = getBrowserStorage(),
+  prefersDark: boolean = getSystemPrefersDark()
+): void {
+  try {
+    storage?.setItem(THEME_KEY, theme);
+  } catch {
+    // ignore
+  }
+  applyThemeToDocument(theme, prefersDark);
+}
+
+export function loadWelcomeDismissed(
+  storage: StorageLike | null = getBrowserStorage()
+): boolean {
+  try {
+    return storage?.getItem(WELCOME_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveWelcomeDismissed(
+  dismissed: boolean,
+  storage: StorageLike | null = getBrowserStorage()
+): void {
+  try {
+    if (!storage) return;
+    if (dismissed) {
+      storage.setItem(WELCOME_DISMISSED_KEY, '1');
+    } else {
+      storage.removeItem(WELCOME_DISMISSED_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function shouldShowFirstRunWelcome(
+  vaultStatus: VaultStatus,
+  storage: StorageLike | null = getBrowserStorage()
+): boolean {
+  if (vaultStatus !== 'none') return false;
+  return !loadWelcomeDismissed(storage);
 }

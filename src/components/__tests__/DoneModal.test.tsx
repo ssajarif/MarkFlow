@@ -36,7 +36,7 @@ describe('DoneModal separated export & finalization workflow', () => {
     );
 
     expect(screen.getByText('Not yet exported')).toBeInTheDocument();
-    const finalizeBtn = screen.getByRole('button', { name: /Finalize & Erase Local Data/i });
+    const finalizeBtn = screen.getByRole('button', { name: /Erase Local Workspace/i });
     expect(finalizeBtn).toBeDisabled();
 
     // Trigger combined export — vault must NOT be erased automatically
@@ -61,13 +61,13 @@ describe('DoneModal separated export & finalization workflow', () => {
 
     expect(screen.getByText('Exported (up to date)')).toBeInTheDocument();
     // Still disabled until user checks save confirmation box
-    expect(screen.getByRole('button', { name: /Finalize & Erase Local Data/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Erase Local Workspace/i })).toBeDisabled();
 
     const saveCheckbox = screen.getByRole('checkbox', {
       name: /I confirm that my exported files have been saved/i,
     });
     fireEvent.click(saveCheckbox);
-    expect(screen.getByRole('button', { name: /Finalize & Erase Local Data/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Erase Local Workspace/i })).toBeEnabled();
 
     // Simulate user going back and editing the sheet (revision bumps to 2)
     const editedS1 = { ...s1, revision: 2 };
@@ -86,7 +86,7 @@ describe('DoneModal separated export & finalization workflow', () => {
     );
 
     expect(screen.getByText('Modified since last export')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Finalize & Erase Local Data/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Erase Local Workspace/i })).toBeDisabled();
 
     // Re-export updated revision -> re-enables confirmation flow and erases when confirmed
     rerender(
@@ -105,7 +105,7 @@ describe('DoneModal separated export & finalization workflow', () => {
     fireEvent.click(
       screen.getByRole('checkbox', { name: /I confirm that my exported files have been saved/i })
     );
-    fireEvent.click(screen.getByRole('button', { name: /Finalize & Erase Local Data/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Erase Local Workspace/i }));
     await waitFor(() => expect(onConfirmFinalize).toHaveBeenCalledTimes(1));
   });
 
@@ -131,7 +131,7 @@ describe('DoneModal separated export & finalization workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: /Download All Sheets/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Disk write blocked');
     expect(onConfirmFinalize).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /Finalize & Erase Local Data/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Erase Local Workspace/i })).toBeDisabled();
   });
 
   it('supports explicit two-step erase without exporting and surfaces storage cleanup failure', async () => {

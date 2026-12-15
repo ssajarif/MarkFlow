@@ -13,6 +13,7 @@ import {
   isSheetExportCurrent,
   moveColumnInList,
   planPresetApplication,
+  reconcileKeypadKeywords,
   recordExportedRevisions,
   resetSessionEnteredData,
   setSessionCursor,
@@ -256,5 +257,47 @@ describe('seqAndSuffix utilities', () => {
     const reset = resetSessionEnteredData(reconfigured);
     expect(reset.revision).toBe(reconfigured.revision + 1);
     expect(isSheetExportCurrent(reset, recordExportedRevisions({}, [reconfigured]))).toBe(false);
+  });
+
+  it('reconciles custom keypadKeywords when allowedKeywords change without altering entered cells', () => {
+    expect(reconcileKeypadKeywords(['Absent', 'Cancelled'], ['absent', 'EXEMPT', 'unknown'])).toEqual([
+      'Absent',
+    ]);
+    expect(reconcileKeypadKeywords(['Absent'], ['Missing'])).toEqual([]);
+    expect(reconcileKeypadKeywords(['Absent'], [])).toEqual([]);
+
+    const session = createInitialSession();
+    session.config.columns[1] = createDefaultColumn(1, {
+      header: 'Part A',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '40',
+        integerOnly: true,
+        blockInvalidAdvance: true,
+        allowedKeywords: ['Absent', 'Cancelled'],
+        keypadKeywords: ['Absent', 'Cancelled'],
+      },
+    });
+    session.rows[0][1] = 'Absent';
+
+    const nextCols = session.config.columns.map((c, idx) =>
+      idx === 1
+        ? {
+            ...c,
+            validation: {
+              ...c.validation!,
+              allowedKeywords: ['Cancelled'],
+            },
+          }
+        : c
+    );
+    const applied = applyConfigToSession(
+      session,
+      { ...session.config, columns: nextCols },
+      false
+    );
+    expect(applied.config.columns[1].validation?.keypadKeywords).toEqual(['Cancelled']);
+    expect(applied.rows[0][1]).toBe('Absent'); // existing cell data remains intact
   });
 });
