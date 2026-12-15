@@ -99,22 +99,22 @@ describe('Prompt 11: Header Containers, Native ABC Keyboard, Stable Keywords, Mi
     expect(navigation.className).toContain('rounded-xl');
     expect(toolbar.className).toContain('rounded-xl');
 
-    // Mobile stacks Identity -> Navigation -> Toolbar; tablet (sm+) uses 2 balanced rows; desktop (lg+) fits on 1 row
+    // Mobile stacks Identity -> Navigation -> Toolbar; sm+ splits Row 1 50/50 (Identity + Navigation) and puts Toolbar on Row 2
     expect(identity.className).toContain('order-1');
     expect(navigation.className).toContain('order-2');
     expect(toolbar.className).toContain('order-3');
 
     const innerLayout = identity.parentElement!;
     expect(innerLayout.className).toContain('flex-col');
-    expect(innerLayout.className).toContain('sm:flex-row');
-    expect(innerLayout.className).toContain('sm:flex-wrap');
-    expect(innerLayout.className).toContain('lg:flex-nowrap');
+    expect(innerLayout.className).toContain('sm:grid');
+    expect(innerLayout.className).toContain('sm:grid-cols-2');
+    expect(innerLayout.className).not.toContain('lg:flex-nowrap');
 
-    // Toolbar spans full width on tablet row 2 (w-full) and shrinks to fit desktop row 1 (lg:w-auto)
+    // Toolbar always stays on its own dedicated Row 2 across all sm+ / desktop widths
     expect(toolbar.className).toContain('w-full');
-    expect(toolbar.className).toContain('lg:w-auto');
+    expect(toolbar.className).toContain('sm:col-span-2');
 
-    // Mobile navigation uses single 4-col row (never 2x2) with whitespace-normal wrapping and uniform height
+    // Mobile navigation uses single 4-col row (never 2x2) with wrapping; desktop distributes tabs evenly with larger, non-bold text
     expect(navigation.className).toContain('grid-cols-4');
     expect(navigation.className).toContain('items-stretch');
     expect(navigation.className).not.toContain('grid-cols-2');
@@ -125,6 +125,11 @@ describe('Prompt 11: Header Containers, Native ABC Keyboard, Stable Keywords, Mi
       expect(btn.className).toContain('leading-tight');
       expect(btn.className).toContain('min-w-0');
       expect(btn.className).toContain('h-full');
+      expect(btn.className).toContain('sm:flex-auto');
+      expect(btn.className).toContain('lg:flex-1');
+      expect(btn.className).toContain('md:text-[15px]');
+      expect(btn.className).not.toContain('font-semibold');
+      expect(btn.className).not.toContain('font-bold');
     });
 
     // Important actions remain clearly labeled and accessible on mobile & desktop
