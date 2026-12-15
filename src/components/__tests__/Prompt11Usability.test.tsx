@@ -53,7 +53,7 @@ describe('Prompt 11: Header Containers, Native ABC Keyboard, Stable Keywords, Mi
     localStorage.clear();
   });
 
-  it('places TopBar identity, navigation, and toolbar in distinct rounded containers across desktop and mobile without cramping mobile into one line', () => {
+  it('places TopBar identity, wrapped 4-col navigation, and balanced toolbar in distinct rounded containers across mobile, tablet, and desktop', () => {
     const session = createInitialSession();
     render(
       <TopBar
@@ -99,13 +99,41 @@ describe('Prompt 11: Header Containers, Native ABC Keyboard, Stable Keywords, Mi
     expect(navigation.className).toContain('rounded-xl');
     expect(toolbar.className).toContain('rounded-xl');
 
-    // Mobile stacks sections vertically (flex-col) while desktop aligns horizontally (md:flex-row)
+    // Mobile stacks Identity -> Navigation -> Toolbar; tablet (sm+) uses 2 balanced rows; desktop (lg+) fits on 1 row
+    expect(identity.className).toContain('order-1');
+    expect(navigation.className).toContain('order-2');
+    expect(toolbar.className).toContain('order-3');
+
     const innerLayout = identity.parentElement!;
     expect(innerLayout.className).toContain('flex-col');
-    expect(innerLayout.className).toContain('md:flex-row');
+    expect(innerLayout.className).toContain('sm:flex-row');
+    expect(innerLayout.className).toContain('sm:flex-wrap');
+    expect(innerLayout.className).toContain('lg:flex-nowrap');
 
-    // Single unified navigation container (no duplicate desktop/mobile nav bars)
-    expect(within(navigation).getAllByRole('button')).toHaveLength(4);
+    // Toolbar spans full width on tablet row 2 (w-full) and shrinks to fit desktop row 1 (lg:w-auto)
+    expect(toolbar.className).toContain('w-full');
+    expect(toolbar.className).toContain('lg:w-auto');
+
+    // Mobile navigation uses single 4-col row (never 2x2) with whitespace-normal wrapping and uniform height
+    expect(navigation.className).toContain('grid-cols-4');
+    expect(navigation.className).toContain('items-stretch');
+    expect(navigation.className).not.toContain('grid-cols-2');
+    const navButtons = within(navigation).getAllByRole('button');
+    expect(navButtons).toHaveLength(4);
+    navButtons.forEach((btn) => {
+      expect(btn.className).toContain('whitespace-normal');
+      expect(btn.className).toContain('leading-tight');
+      expect(btn.className).toContain('min-w-0');
+      expect(btn.className).toContain('h-full');
+    });
+
+    // Important actions remain clearly labeled and accessible on mobile & desktop
+    expect(within(toolbar).getByRole('button', { name: /Lock workspace/i })).toHaveTextContent('Lock');
+    expect(within(toolbar).getByRole('button', { name: /Getting started/i })).toHaveTextContent('Guide');
+    expect(within(toolbar).getByRole('button', { name: /Export & Finish/i })).toHaveTextContent(
+      'Export & Finish'
+    );
+    expect(within(toolbar).getByRole('button', { name: /^CSV$/i })).toBeInTheDocument();
   });
 
   it('invokes native alphabetic keyboard on ABC tap without rendering a secondary keypad, and accepts typed text in standard and suffix cells', () => {
