@@ -39,17 +39,17 @@ export class ErrorBoundary extends React.Component<
     }
 
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 p-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 shadow-sm space-y-5">
+      <div className="min-h-screen flex items-center justify-center bg-[var(--bg-page)] text-[var(--text-primary)] p-4">
+        <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 shadow-sm space-y-5">
           <div className="flex items-start gap-3">
             <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 shrink-0">
               <AlertTriangle className="w-5 h-5" />
             </div>
             <div className="space-y-1.5">
-              <h1 className="text-lg font-bold text-slate-900 dark:text-slate-50">
+              <h1 className="text-lg font-bold text-[var(--text-primary)]">
                 Something went wrong
               </h1>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
                 The screen encountered an unexpected error. Your encrypted local workspace remains protected — reload to unlock and continue.
               </p>
             </div>
@@ -59,7 +59,7 @@ export class ErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={this.handleReload}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl bg-blue-700 hover:bg-blue-800 text-white transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
               <span>Reload Application</span>
@@ -69,7 +69,7 @@ export class ErrorBoundary extends React.Component<
               <button
                 type="button"
                 onClick={() => this.setState({ confirmClear: true })}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] hover:text-red-600 dark:hover:text-red-400 transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Discard saved workspace &amp; reset</span>
@@ -90,7 +90,7 @@ export class ErrorBoundary extends React.Component<
                   <button
                     type="button"
                     onClick={() => this.setState({ confirmClear: false })}
-                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
                   >
                     Cancel
                   </button>

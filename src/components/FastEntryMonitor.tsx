@@ -512,8 +512,8 @@ export function FastEntryMonitor({
     <main className="min-h-[calc(100dvh-5.25rem)] md:min-h-[calc(100dvh-3.5rem)] flex flex-col justify-between max-w-6xl mx-auto px-3 sm:px-6 py-3 sm:py-10 gap-2.5 sm:gap-0">
       {/* Top quiet unboxed metadata bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-          <span className="font-medium text-slate-800 dark:text-slate-200">{config.name}</span>
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-[var(--text-muted)]">
+          <span className="font-medium text-[var(--text-primary)]">{config.name}</span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
             Row {activeRow + 1} of {rows.length}
@@ -577,7 +577,7 @@ export function FastEntryMonitor({
         <button
           type="button"
           onClick={onOpenEchoCheck}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-blue-700 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
         >
           <Eye className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Echo Check (Ctrl+E)</span>
@@ -588,10 +588,10 @@ export function FastEntryMonitor({
       {/* Focal Anchor: Single Current Row in Giant Characters */}
       <section className="my-auto py-1 sm:py-12">
         <div className="mb-3 sm:mb-6 flex items-baseline justify-between gap-4">
-          <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
+          <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
             {currentRowHeader}
           </h1>
-          <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500">
+          <span className="text-xs font-mono tabular-nums text-[var(--text-muted)]">
             Cell {activeCol + 1} / {colCount}
           </span>
         </div>
@@ -658,7 +658,7 @@ export function FastEntryMonitor({
                           ? 'text-amber-800 dark:text-amber-300'
                           : isActive && !isCalculated
                             ? 'text-blue-700 dark:text-blue-400'
-                            : 'text-slate-600 dark:text-slate-400'
+                            : 'text-[var(--text-secondary)]'
                     }`}
                   >
                     {col.header || `Col ${colIdx + 1}`}
@@ -666,25 +666,32 @@ export function FastEntryMonitor({
                   </label>
 
                   {col.mode === 'sequential' && (
-                    <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0">
+                    <span className="text-xs text-[var(--text-muted)] whitespace-nowrap shrink-0">
                       Auto
                     </span>
                   )}
                   {col.mode === 'calculated' && (
                     <span
                       title={describeCalculationSummary(col, config.columns)}
-                      className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0"
+                      className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-subtle)] whitespace-nowrap shrink-0"
                     >
                       Calc · {describeCalculationOperation(col.calculation?.operation ?? 'sum')}
                     </span>
                   )}
                   {col.mode === 'suffix' && (
-                    <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0">
+                    <span
+                      title={
+                        col.suffixPrefix
+                          ? `Prefix "${col.suffixPrefix}" repeats automatically — enter only the last ${col.suffixDigits} digits`
+                          : `Enter the last ${col.suffixDigits} digits`
+                      }
+                      className="text-xs text-[var(--text-muted)] whitespace-nowrap shrink-0"
+                    >
                       Last {col.suffixDigits}
                     </span>
                   )}
                   {col.mode === 'standard' && col.validation?.enabled && (
-                    <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0 tabular-nums">
+                    <span className="text-xs text-[var(--text-muted)] whitespace-nowrap shrink-0 tabular-nums">
                       {col.validation.min && col.validation.max
                         ? `${col.validation.min}–${col.validation.max}`
                         : col.validation.max
@@ -712,52 +719,61 @@ export function FastEntryMonitor({
                       placeholder="Auto"
                       title={describeCalculationSummary(col, config.columns)}
                       onKeyDown={(e) => handleCellKeyDown(e, colIdx, col)}
-                      className={`w-full min-w-0 bg-transparent ${cellTextClass} font-mono-tabular font-bold leading-none text-slate-700 dark:text-slate-200 placeholder:text-slate-400/70 dark:placeholder:text-slate-600 focus:outline-none cursor-default`}
+                      className={`w-full min-w-0 bg-transparent ${cellTextClass} font-mono-tabular font-bold leading-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none cursor-default`}
                     />
                     {!calcError && (
                       <p
                         title={describeCalculationSummary(col, config.columns)}
-                        className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 truncate"
+                        className="mt-2 text-[11px] text-[var(--text-muted)] truncate"
                       >
                         Read-only · {describeCalculationSummary(col, config.columns)}
                       </p>
                     )}
                   </>
                 ) : col.mode === 'suffix' && !isAllowedKeyword(col, suffixDisplay) ? (
-                  <div className="flex items-baseline gap-0.5 overflow-hidden">
-                    {col.suffixPrefix && (
-                      <span
-                        className={`${cellTextClass} font-mono-tabular font-medium text-slate-400 dark:text-slate-500 select-none shrink-0 leading-none`}
-                      >
-                        {col.suffixPrefix}
-                      </span>
+                  <>
+                    <div className="flex items-baseline gap-0.5 overflow-hidden">
+                      {col.suffixPrefix && (
+                        <span
+                          className={`${cellTextClass} font-mono-tabular font-medium text-[var(--text-muted)] select-none shrink-0 leading-none`}
+                        >
+                          {col.suffixPrefix}
+                        </span>
+                      )}
+                      <input
+                        id={`cell-input-${col.id}`}
+                        ref={(el) => {
+                          inputRefs.current[colIdx] = el;
+                        }}
+                        data-cell-editor="true"
+                        type="text"
+                        inputMode={mobileNumpadActive ? 'none' : 'numeric'}
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={suffixDisplay}
+                        placeholder={'_'.repeat(Math.min(col.suffixDigits, 6))}
+                        onFocus={() => {
+                          if (activeCol !== colIdx) {
+                            commitSuffixIfNeeded(activeCol);
+                            onSetCursor(activeRow, colIdx);
+                          }
+                        }}
+                        onBlur={() => {
+                          if (isActive) commitSuffixIfNeeded(colIdx);
+                        }}
+                        onChange={(e) => handleCellChange(colIdx, col, e.target.value)}
+                        onKeyDown={(e) => handleCellKeyDown(e, colIdx, col)}
+                        className={`w-full min-w-0 bg-transparent ${cellTextClass} font-mono-tabular font-bold leading-none text-[var(--text-primary)] placeholder:text-[var(--border-strong)] focus:outline-none`}
+                      />
+                    </div>
+                    {isActive && !hasError && !isDuplicate && !isBlankRequired && (
+                      <p className="mt-2 text-[11px] text-[var(--text-muted)] truncate">
+                        {col.suffixPrefix
+                          ? `Enter last ${col.suffixDigits} digits · prefix "${col.suffixPrefix}" repeats automatically`
+                          : `Enter last ${col.suffixDigits} digits`}
+                      </p>
                     )}
-                    <input
-                      id={`cell-input-${col.id}`}
-                      ref={(el) => {
-                        inputRefs.current[colIdx] = el;
-                      }}
-                      data-cell-editor="true"
-                      type="text"
-                      inputMode={mobileNumpadActive ? 'none' : 'numeric'}
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={suffixDisplay}
-                      placeholder={'_'.repeat(Math.min(col.suffixDigits, 6))}
-                      onFocus={() => {
-                        if (activeCol !== colIdx) {
-                          commitSuffixIfNeeded(activeCol);
-                          onSetCursor(activeRow, colIdx);
-                        }
-                      }}
-                      onBlur={() => {
-                        if (isActive) commitSuffixIfNeeded(colIdx);
-                      }}
-                      onChange={(e) => handleCellChange(colIdx, col, e.target.value)}
-                      onKeyDown={(e) => handleCellKeyDown(e, colIdx, col)}
-                      className={`w-full min-w-0 bg-transparent ${cellTextClass} font-mono-tabular font-bold leading-none text-slate-900 dark:text-slate-50 placeholder:text-slate-300 dark:placeholder:text-slate-700 focus:outline-none`}
-                    />
-                  </div>
+                  </>
                 ) : (
                   <input
                     id={`cell-input-${col.id}`}
@@ -779,7 +795,7 @@ export function FastEntryMonitor({
                     }}
                     onChange={(e) => handleCellChange(colIdx, col, e.target.value)}
                     onKeyDown={(e) => handleCellKeyDown(e, colIdx, col)}
-                    className={`w-full min-w-0 bg-transparent ${cellTextClass} font-mono-tabular font-bold leading-none text-slate-900 dark:text-slate-50 placeholder:text-slate-300 dark:placeholder:text-slate-700 focus:outline-none`}
+                    className={`w-full min-w-0 bg-transparent ${cellTextClass} font-mono-tabular font-bold leading-none text-[var(--text-primary)] placeholder:text-[var(--border-strong)] focus:outline-none`}
                   />
                 )}
 
@@ -880,6 +896,7 @@ export function FastEntryMonitor({
                 }
               }}
               aria-pressed={useSystemKeyboard}
+              title="Switch between onscreen numeric pad and full device keyboard"
               className={`inline-flex items-center gap-1 min-h-[40px] px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                 useSystemKeyboard
                   ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400'
@@ -920,7 +937,7 @@ export function FastEntryMonitor({
                 type="button"
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => handleNumpadChar(digit)}
-                className="min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-2xl font-mono-tabular font-semibold text-slate-900 dark:text-slate-50 active:bg-slate-100 dark:active:bg-slate-800 active:scale-[0.97] transition-transform"
+                className="min-h-[56px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
               >
                 {digit}
               </button>
@@ -931,7 +948,7 @@ export function FastEntryMonitor({
               onPointerDown={(e) => e.preventDefault()}
               onClick={handleNumpadBackspace}
               aria-label="Backspace"
-              className="row-span-2 min-h-[120px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-100 active:bg-slate-200 dark:active:bg-slate-700 active:scale-[0.97] transition-transform flex flex-col items-center justify-center gap-1"
+              className="row-span-2 min-h-[120px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform flex flex-col items-center justify-center gap-1"
             >
               <Delete className="w-6 h-6" />
               <span className="text-[11px] font-medium">Back</span>
@@ -943,7 +960,7 @@ export function FastEntryMonitor({
                 type="button"
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => handleNumpadChar(digit)}
-                className="min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-2xl font-mono-tabular font-semibold text-slate-900 dark:text-slate-50 active:bg-slate-100 dark:active:bg-slate-800 active:scale-[0.97] transition-transform"
+                className="min-h-[56px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
               >
                 {digit}
               </button>
@@ -955,7 +972,7 @@ export function FastEntryMonitor({
                 type="button"
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => handleNumpadChar(digit)}
-                className="min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-2xl font-mono-tabular font-semibold text-slate-900 dark:text-slate-50 active:bg-slate-100 dark:active:bg-slate-800 active:scale-[0.97] transition-transform"
+                className="min-h-[56px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
               >
                 {digit}
               </button>
@@ -976,7 +993,7 @@ export function FastEntryMonitor({
               type="button"
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => handleNumpadChar('0')}
-              className="col-span-2 min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-2xl font-mono-tabular font-semibold text-slate-900 dark:text-slate-50 active:bg-slate-100 dark:active:bg-slate-800 active:scale-[0.97] transition-transform"
+              className="col-span-2 min-h-[56px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
             >
               0
             </button>
@@ -985,12 +1002,15 @@ export function FastEntryMonitor({
               type="button"
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => handleNumpadChar('.')}
-              className="min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-2xl font-mono-tabular font-semibold text-slate-900 dark:text-slate-50 active:bg-slate-100 dark:active:bg-slate-800 active:scale-[0.97] transition-transform"
+              className="min-h-[56px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
             >
               .
             </button>
           </div>
         )}
+        <p className="text-[11px] text-[var(--text-muted)]">
+          Tap ABC for full device keyboard · Enter advances to the next cell
+        </p>
       </section>
 
       {/* Desktop Bottom Row Controls & Shortcut Hint */}
@@ -1068,7 +1088,7 @@ export function FastEntryMonitor({
             <button
               type="button"
               onClick={() => movePrevious(activeCol)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Prev Cell</span>
@@ -1077,7 +1097,7 @@ export function FastEntryMonitor({
             <button
               type="button"
               onClick={() => moveNext(activeCol)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0"
             >
               <span>Next Cell</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -1086,7 +1106,7 @@ export function FastEntryMonitor({
             <button
               type="button"
               onClick={() => onAddRow(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Row</span>
@@ -1094,8 +1114,8 @@ export function FastEntryMonitor({
           </div>
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Enter: Next cell · Backspace (on empty cell) or Shift+Enter: Previous cell · ↑ / ↓: Change row · Ctrl+G: Jump to row · Ctrl+D: Download CSV
+        <p className="text-xs text-[var(--text-muted)]">
+          Enter / Tab: Next cell · Backspace (on empty cell) or Shift+Enter: Previous cell · ↑ / ↓: Change row · Ctrl+G: Jump to row · Ctrl+D: Download CSV
         </p>
       </footer>
     </main>

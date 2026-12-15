@@ -174,7 +174,7 @@ export function RecoveryScreen({
             </button>
           </form>
 
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+          <div className="pt-4 border-t border-[var(--border-subtle)] space-y-3">
             <button
               type="button"
               onClick={onTriggerRestoreBackup}
@@ -196,7 +196,7 @@ export function RecoveryScreen({
                   type="button"
                   onClick={() => setConfirmDiscard(true)}
                   disabled={unlockBusy}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-red-600 dark:hover:text-red-400 transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Discard previous workspace</span>
@@ -221,7 +221,7 @@ export function RecoveryScreen({
                     <button
                       type="button"
                       onClick={() => setConfirmDiscard(false)}
-                      className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                      className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
                     >
                       Cancel
                     </button>
@@ -272,7 +272,7 @@ export function RecoveryScreen({
             </button>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+          <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5">
             {discardError && (
               <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
                 {discardError}
@@ -282,7 +282,7 @@ export function RecoveryScreen({
               <button
                 type="button"
                 onClick={() => setConfirmDiscard(true)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-red-600 dark:hover:text-red-400 transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Discard previous workspace</span>
@@ -306,7 +306,7 @@ export function RecoveryScreen({
                   <button
                     type="button"
                     onClick={() => setConfirmDiscard(false)}
-                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
                   >
                     Cancel
                   </button>
@@ -360,7 +360,7 @@ export function RecoveryScreen({
           <button
             type="button"
             onClick={() => setConfirmDiscard(true)}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl border border-red-300 dark:border-red-800 bg-white dark:bg-slate-950 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl border border-red-300 dark:border-red-800 bg-[var(--bg-input)] text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
           >
             <Trash2 className="w-4 h-4" />
             <span>Discard Damaged Data &amp; Start Fresh</span>
@@ -384,7 +384,7 @@ export function RecoveryScreen({
               <button
                 type="button"
                 onClick={() => setConfirmDiscard(false)}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
               >
                 Cancel
               </button>

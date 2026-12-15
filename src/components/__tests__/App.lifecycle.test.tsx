@@ -56,7 +56,7 @@ afterEach(() => {
 });
 
 async function createAndUnlockWorkspace(password = 'teacher-123') {
-  fireEvent.click(screen.getByRole('button', { name: /Create a sheet|New Workspace/i }));
+  fireEvent.click(screen.getByRole('button', { name: /Create a new sheet|New Workspace/i }));
   fireEvent.change(screen.getByLabelText(/^Password \(min/i), {
     target: { value: password },
   });

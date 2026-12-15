@@ -45,7 +45,7 @@ describe('App Undo/Redo Integration & Shortcut Boundaries', () => {
 
   async function unlockFreshWorkspace() {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /Create a sheet|New Workspace/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Create a new sheet|New Workspace/i }));
     fireEvent.change(screen.getByLabelText(/^Password \(min/i), {
       target: { value: 'SecretPass123!' },
     });

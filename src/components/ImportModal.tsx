@@ -116,7 +116,7 @@ export function ImportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="import-modal-title"
@@ -131,7 +131,7 @@ export function ImportModal({
             <FileSpreadsheet className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
             <h2
               id="import-modal-title"
-              className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate"
+              className="text-base font-semibold text-[var(--text-primary)] truncate"
             >
               Import CSV / TSV / Excel File
             </h2>
@@ -140,7 +140,7 @@ export function ImportModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -149,10 +149,10 @@ export function ImportModal({
         <div className="p-5 sm:p-6 space-y-4 overflow-y-auto">
           {loading ? (
             <div className="py-10 text-center space-y-2">
-              <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+              <p className="text-sm font-medium text-[var(--text-primary)]">
                 Reading spreadsheet locally...
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--text-muted)]">
                 All parsing runs offline inside your browser. No file leaves this computer.
               </p>
             </div>
@@ -165,7 +165,7 @@ export function ImportModal({
               <button
                 type="button"
                 onClick={onChooseFile}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white dark:bg-slate-900 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-100/60 dark:hover:bg-red-900/30"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[var(--bg-surface)] border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-100/60 dark:hover:bg-red-900/30"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>Choose another file</span>
@@ -175,11 +175,11 @@ export function ImportModal({
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                  <p className="text-sm font-medium text-[var(--text-primary)] truncate">
                     {workbook.fileName}
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                    Worksheet: <span className="font-medium text-slate-700 dark:text-slate-300">{activeTable.sheetName}</span> · {colCount} {colCount === 1 ? 'column' : 'columns'} · {totalRows}{' '}
+                  <p className="text-xs text-[var(--text-muted)] tabular-nums mt-0.5">
+                    Worksheet: <span className="font-medium text-[var(--text-secondary)]">{activeTable.sheetName}</span> · {colCount} {colCount === 1 ? 'column' : 'columns'} · {totalRows}{' '}
                     {totalRows === 1 ? 'row' : 'rows'} detected
                   </p>
                 </div>
@@ -198,7 +198,7 @@ export function ImportModal({
                           setHeaderRowIndex(nextTable.suggestedHasHeader ? 0 : null);
                         }
                       }}
-                      className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100"
+                      className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)]"
                     >
                       {workbook.sheets.map((s, idx) => (
                         <option key={`${s.sheetName}-${idx}`} value={idx}>
@@ -211,7 +211,7 @@ export function ImportModal({
                   <button
                     type="button"
                     onClick={onChooseFile}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>Change file</span>
@@ -220,12 +220,12 @@ export function ImportModal({
               </div>
 
               {/* Header row choice & destination */}
-              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
+              <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <label
                       htmlFor="import-header-row-select"
-                      className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200"
+                      className="text-xs sm:text-sm font-medium text-[var(--text-primary)]"
                     >
                       Header row:
                     </label>
@@ -237,7 +237,7 @@ export function ImportModal({
                         const v = e.target.value;
                         setHeaderRowIndex(v === 'none' ? null : parseInt(v, 10));
                       }}
-                      className="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100"
+                      className="px-2.5 py-1 text-xs font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)]"
                     >
                       <option value="none">
                         No header row (all rows are data){suggestedHeaderIndex === null ? ' · Suggested' : ''}
@@ -252,7 +252,7 @@ export function ImportModal({
                   </div>
 
                   {hasExistingData && (
-                    <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-xs">
+                    <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs">
                       <button
                         type="button"
                         onClick={() => {
@@ -261,8 +261,8 @@ export function ImportModal({
                         }}
                         className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
                           importAsNewSheet
-                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
-                            : 'text-slate-600 dark:text-slate-400'
+                            ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                            : 'text-[var(--text-secondary)]'
                         }`}
                       >
                         New sheet
@@ -275,8 +275,8 @@ export function ImportModal({
                         }}
                         className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
                           !importAsNewSheet
-                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
-                            : 'text-slate-600 dark:text-slate-400'
+                            ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                            : 'text-[var(--text-secondary)]'
                         }`}
                       >
                         Replace current
@@ -285,10 +285,10 @@ export function ImportModal({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
                   <span>
                     Auto-detected suggestion:{' '}
-                    <strong className="text-slate-800 dark:text-slate-200">
+                    <strong className="text-[var(--text-primary)]">
                       {activeTable.suggestedHasHeader
                         ? 'Row 1 looks like column headers'
                         : 'No header row (Row 1 contains numeric data)'}
@@ -299,7 +299,7 @@ export function ImportModal({
                     <button
                       type="button"
                       onClick={() => setHeaderRowIndex(suggestedHeaderIndex)}
-                      className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                      className="text-blue-700 dark:text-blue-400 hover:underline font-medium"
                     >
                       Reset to suggestion
                     </button>
@@ -323,7 +323,7 @@ export function ImportModal({
               )}
 
               {formulaCachedCount > 0 && (
-                <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 text-[11px] text-slate-600 dark:text-slate-400">
+                <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[11px] text-[var(--text-secondary)]">
                   <Info className="w-3.5 h-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
                   <span>
                     Importing cached calculated values for {formulaCachedCount} formula{' '}
@@ -333,11 +333,11 @@ export function ImportModal({
               )}
 
               {/* Preview Table */}
-              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70">
-                      <th className="py-2 px-2.5 text-slate-400 font-mono w-10">#</th>
+                    <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-alt)]">
+                      <th className="py-2 px-2.5 text-[var(--text-muted)] font-mono w-10">#</th>
                       {previewHeaders.map((h, cIdx) => {
                         const isDup = h !== '' && duplicateLowerSet.has(h.toLowerCase());
                         return (
@@ -347,7 +347,7 @@ export function ImportModal({
                                 className={`font-semibold ${
                                   isDup
                                     ? 'text-amber-700 dark:text-amber-300 underline decoration-dotted'
-                                    : 'text-slate-800 dark:text-slate-100'
+                                    : 'text-[var(--text-primary)]'
                                 }`}
                               >
                                 {h}
@@ -363,24 +363,24 @@ export function ImportModal({
                       })}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 font-mono-tabular">
+                  <tbody className="divide-y divide-[var(--border-subtle)] font-mono-tabular">
                     {previewRows.length > 0 ? (
                       previewRows.map((row, rIdx) => {
                         const isBlankRow = row.every((cell) => cell === '');
                         return (
                           <tr
                             key={rIdx}
-                            className={`text-slate-700 dark:text-slate-300 ${
+                            className={`text-[var(--text-secondary)] ${
                               isBlankRow ? 'bg-amber-50/40 dark:bg-amber-950/15' : ''
                             }`}
                           >
-                            <td className="py-1.5 px-2.5 text-slate-400">{rIdx + 1}</td>
+                            <td className="py-1.5 px-2.5 text-[var(--text-muted)]">{rIdx + 1}</td>
                             {Array.from({ length: colCount }, (_, cIdx) => (
                               <td key={cIdx} className="py-1.5 px-2.5 whitespace-nowrap">
                                 {row[cIdx] ? (
                                   row[cIdx]
                                 ) : (
-                                  <span className="text-slate-300 dark:text-slate-700">—</span>
+                                  <span className="text-[var(--text-muted)] opacity-50">—</span>
                                 )}
                               </td>
                             ))}
@@ -391,7 +391,7 @@ export function ImportModal({
                       <tr>
                         <td
                           colSpan={colCount + 1}
-                          className="py-4 px-3 text-center text-slate-500 dark:text-slate-400 font-sans"
+                          className="py-4 px-3 text-center text-[var(--text-muted)] font-sans"
                         >
                           Headers only — no data rows below header.
                         </td>
@@ -400,7 +400,7 @@ export function ImportModal({
                   </tbody>
                 </table>
                 {dataRowCount > 5 && (
-                  <div className="px-3 py-1.5 text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-100 dark:border-slate-800 tabular-nums">
+                  <div className="px-3 py-1.5 text-[11px] text-[var(--text-muted)] bg-[var(--bg-surface-alt)] border-t border-[var(--border-subtle)] tabular-nums">
                     Showing first 5 of {dataRowCount} entries
                   </div>
                 )}
@@ -443,33 +443,33 @@ export function ImportModal({
               {/* Confirmation step summary showing selected worksheet + exact counts */}
               {dataRowCount > 0 ? (
                 <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/25 space-y-1">
-                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">
                     Do you want to import {dataRowCount}{' '}
                     {dataRowCount === 1 ? 'entry' : 'entries'}?
                   </p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
-                    Worksheet: <strong className="text-slate-800 dark:text-slate-200">{activeTable.sheetName}</strong> ·{' '}
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Worksheet: <strong className="text-[var(--text-primary)]">{activeTable.sheetName}</strong> ·{' '}
                     {colCount} {colCount === 1 ? 'column' : 'columns'} ·{' '}
                     {dataRowCount} data {dataRowCount === 1 ? 'row' : 'rows'}
                     {validHeaderRowIndex !== null ? ` (header from Row ${validHeaderRowIndex + 1})` : ' (no header row)'}.
                   </p>
                 </div>
               ) : (
-                <div className="p-3.5 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/25 text-xs text-slate-700 dark:text-slate-300">
-                  Worksheet: <strong>{activeTable.sheetName}</strong> · Ready to import{' '}
+                <div className="p-3.5 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/25 text-xs text-[var(--text-secondary)]">
+                  Worksheet: <strong className="text-[var(--text-primary)]">{activeTable.sheetName}</strong> · Ready to import{' '}
                   {colCount} {colCount === 1 ? 'column' : 'columns'} (0 data entries) as your sheet template.
                 </div>
               )}
             </>
           ) : (
             <div className="py-8 text-center space-y-3">
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+              <p className="text-sm text-[var(--text-secondary)]">
                 Select a CSV, TSV, XLSX, or XLS file containing column headers and/or prefilled columns.
               </p>
               <button
                 type="button"
                 onClick={onChooseFile}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-700 hover:bg-blue-800 text-white"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>Select CSV / Excel File</span>
@@ -501,7 +501,7 @@ export function ImportModal({
                     importAsNewSheet,
                   })
                 }
-                className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+                className="px-4 py-2 text-xs font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
               >
                 {validHeaderRowIndex !== null
                   ? 'Headers Only (0 Entries)'

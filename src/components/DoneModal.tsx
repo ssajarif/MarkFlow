@@ -203,7 +203,7 @@ export function DoneModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="done-modal-title"
@@ -400,10 +400,10 @@ export function DoneModal({
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                   Step 1 · Export Examination Sheets
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">
                   Download your files first. Your encrypted workspace stays safe until you confirm Step 2.
                 </p>
               </div>
@@ -453,7 +453,7 @@ export function DoneModal({
                         setPendingExportConfirm(null);
                         onReviewIssue(target.sheetId, target.row, target.col);
                       }}
-                      className="px-3 py-1.5 font-medium rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200"
+                      className="px-3 py-1.5 font-medium rounded-lg border border-amber-300 dark:border-amber-700 bg-[var(--bg-surface)] text-amber-900 dark:text-amber-200 hover:bg-amber-100/60 dark:hover:bg-amber-950/40"
                     >
                       Review Issues
                     </button>
@@ -462,7 +462,7 @@ export function DoneModal({
                     type="button"
                     disabled={busy}
                     onClick={() => setPendingExportConfirm(null)}
-                    className="px-3 py-1.5 font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                    className="px-3 py-1.5 font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                   >
                     Cancel
                   </button>
@@ -480,7 +480,7 @@ export function DoneModal({
               </div>
             )}
 
-            <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40">
+            <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)]">
               {sessions.map((sheet) => {
                 const isExported = isSheetExportCurrent(sheet, exportedRevisions);
                 const wasEverExported = Object.prototype.hasOwnProperty.call(
@@ -502,7 +502,7 @@ export function DoneModal({
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                           {sheet.config.name}
                         </span>
                         {isCurrent && (
@@ -512,10 +512,10 @@ export function DoneModal({
                         )}
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]">
-                        <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                        <span className="text-[var(--text-muted)] tabular-nums">
                           {sheet.rows.length} {sheet.rows.length === 1 ? 'row' : 'rows'}
                         </span>
-                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                        <span aria-hidden="true" className="text-[var(--border-strong)]">
                           ·
                         </span>
                         {isExported ? (
@@ -534,7 +534,7 @@ export function DoneModal({
                         )}
                         {sheetWarnings.length > 0 && (
                           <>
-                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                            <span aria-hidden="true" className="text-[var(--border-strong)]">
                               ·
                             </span>
                             <span className="font-medium text-amber-700 dark:text-amber-400">
@@ -550,7 +550,7 @@ export function DoneModal({
                         type="button"
                         disabled={busy}
                         onClick={() => requestSingleSheetExport(sheet, 'csv')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-50 transition-colors"
                       >
                         <Download className="w-3 h-3" />
                         <span>CSV</span>
@@ -559,7 +559,7 @@ export function DoneModal({
                         type="button"
                         disabled={busy}
                         onClick={() => requestSingleSheetExport(sheet, 'xlsx')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-50 transition-colors"
                       >
                         <FileSpreadsheet className="w-3 h-3" />
                         <span>XLSX</span>

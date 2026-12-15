@@ -286,7 +286,7 @@ export function EchoCheckMonitor({
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)]">
               Echo Check Sequence
             </h1>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs sm:text-sm text-[var(--text-muted)]">
               <span>{config.name}</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">
@@ -307,7 +307,7 @@ export function EchoCheckMonitor({
                     >
                       Prev invalid
                     </button>
-                    <span className="text-slate-300 dark:text-slate-700">/</span>
+                    <span className="text-[var(--border-strong)]">/</span>
                     <button
                       type="button"
                       onClick={jumpToNextInvalid}
@@ -328,9 +328,12 @@ export function EchoCheckMonitor({
                 </>
               )}
             </div>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Step through entered cells at a steady pace with an optional blank pause gap to catch repeated scores, duplicate IDs, or calculation errors.
+            </p>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)] cursor-pointer">
             <input
               type="checkbox"
               checked={settings.includeSequential}
@@ -340,7 +343,7 @@ export function EchoCheckMonitor({
                 setCurrentIdx(0);
                 onUpdateSettings({ ...settings, includeSequential: e.target.checked });
               }}
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+              className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
             />
             <span>Include auto-sequential columns</span>
           </label>
@@ -350,10 +353,10 @@ export function EchoCheckMonitor({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
           <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
             <div className="flex items-center justify-between text-xs mb-2">
-              <span className="font-medium text-slate-600 dark:text-slate-400">
+              <span className="font-medium text-[var(--text-secondary)]">
                 Display Duration (Speed)
               </span>
-              <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-mono tabular-nums font-semibold text-[var(--text-primary)]">
                 {(settings.displayMs / 1000).toFixed(1)}s
               </span>
             </div>
@@ -369,7 +372,7 @@ export function EchoCheckMonitor({
               aria-label="Item display duration"
               className="w-full accent-blue-600"
             />
-            <div className="mt-1 flex justify-between text-[11px] text-slate-400">
+            <div className="mt-1 flex justify-between text-[11px] text-[var(--text-muted)]">
               <span>Fast (0.3s)</span>
               <span>Slow (4.0s)</span>
             </div>
@@ -377,10 +380,10 @@ export function EchoCheckMonitor({
 
           <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
             <div className="flex items-center justify-between text-xs mb-2">
-              <span className="font-medium text-slate-600 dark:text-slate-400">
+              <span className="font-medium text-[var(--text-secondary)]">
                 Pause Between Items
               </span>
-              <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-mono tabular-nums font-semibold text-[var(--text-primary)]">
                 {(settings.pauseMs / 1000).toFixed(1)}s
               </span>
             </div>
@@ -396,14 +399,14 @@ export function EchoCheckMonitor({
               aria-label="Pause between items"
               className="w-full accent-blue-600"
             />
-            <div className="mt-1 flex justify-between text-[11px] text-slate-400">
+            <div className="mt-1 flex justify-between text-[11px] text-[var(--text-muted)]">
               <span>No gap (0.0s)</span>
               <span>Long (3.0s)</span>
             </div>
           </div>
 
           <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col justify-between">
-            <span className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-2">
+            <span className="text-xs font-medium text-[var(--text-secondary)] mb-2">
               Jump to Row
             </span>
             <form onSubmit={jumpToRow} className="flex items-center gap-2">
@@ -414,11 +417,11 @@ export function EchoCheckMonitor({
                 value={startRowInput}
                 onChange={(e) => setStartRowInput(e.target.value)}
                 aria-label="Start row number"
-                className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
               <button
                 type="submit"
-                className="px-3 py-1.5 text-xs font-medium rounded-md bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700 whitespace-nowrap"
+                className="px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-alt)] whitespace-nowrap transition-colors"
               >
                 Go
               </button>
@@ -432,24 +435,24 @@ export function EchoCheckMonitor({
         <section className="my-auto py-8 sm:py-12">
           <div className="flex items-baseline justify-between gap-4 mb-5">
             <div className="flex items-baseline gap-3 min-w-0">
-              <span className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50 tabular-nums shrink-0">
+              <span className="text-lg sm:text-xl font-bold text-[var(--text-primary)] tabular-nums shrink-0">
                 {currentItem.rowHeader}
               </span>
-              <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums truncate">
+              <span className="text-sm text-[var(--text-muted)] tabular-nums truncate">
                 Row {currentItem.rowIdx + 1} · {currentItem.colHeader}
               </span>
             </div>
 
             {!editing && (
               isCurrentCalculated ? (
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+                <span className="text-xs font-medium text-[var(--text-muted)] whitespace-nowrap shrink-0">
                   Calculated (read-only)
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={startInlineEdit}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-blue-700 dark:hover:text-blue-400 whitespace-nowrap shrink-0"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   <span>Fix Value (E)</span>
@@ -475,7 +478,7 @@ export function EchoCheckMonitor({
               >
                 {currentItem.colHeader}
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0">
+              <span className="text-xs font-mono tabular-nums text-[var(--text-muted)] whitespace-nowrap shrink-0">
                 #{safeIdx + 1} / {items.length}
               </span>
             </div>
@@ -491,7 +494,7 @@ export function EchoCheckMonitor({
                     onKeyDown={(e) => {
                       if (e.key === 'Escape') setEditing(false);
                     }}
-                    className={`flex-1 min-w-[160px] ${getEchoTextClass(editCharLen)} font-mono-tabular font-bold bg-slate-50 dark:bg-slate-950 border rounded-xl px-4 py-2 text-slate-900 dark:text-slate-50 focus:outline-none ${
+                    className={`flex-1 min-w-[160px] ${getEchoTextClass(editCharLen)} font-mono-tabular font-bold bg-[var(--bg-input)] border rounded-xl px-4 py-2 text-[var(--text-primary)] focus:outline-none ${
                       !editValidation.valid
                         ? 'border-red-600 dark:border-red-500'
                         : 'border-blue-600'
@@ -499,14 +502,14 @@ export function EchoCheckMonitor({
                   />
                   <button
                     type="submit"
-                    className="px-5 py-3 text-sm font-semibold rounded-xl bg-blue-700 hover:bg-blue-800 text-white"
+                    className="px-5 py-3 text-sm font-semibold rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white"
                   >
                     Save
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditing(false)}
-                    className="px-4 py-3 text-sm font-medium rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                    className="px-4 py-3 text-sm font-medium rounded-xl border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                   >
                     Cancel
                   </button>
@@ -518,7 +521,7 @@ export function EchoCheckMonitor({
                 )}
               </div>
             ) : inPauseGap ? (
-              <div className="text-4xl sm:text-6xl font-mono-tabular font-medium text-slate-300 dark:text-slate-700 select-none">
+              <div className="text-4xl sm:text-6xl font-mono-tabular font-medium text-[var(--border-strong)] select-none">
                 —
               </div>
             ) : (
@@ -531,8 +534,8 @@ export function EchoCheckMonitor({
                     !currentItemValidation.valid || Boolean(currentCalcError)
                       ? 'text-red-700 dark:text-red-400'
                       : currentItem.value
-                        ? 'text-slate-900 dark:text-slate-50'
-                        : 'text-slate-300 dark:text-slate-700'
+                        ? 'text-[var(--text-primary)]'
+                        : 'text-[var(--border-strong)]'
                   }`}
                 >
                   {currentItem.value || 'Blank'}
@@ -557,7 +560,7 @@ export function EchoCheckMonitor({
             )}
 
             {/* Subtle progress bar across total items */}
-            <div className="mt-8 h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div className="mt-8 h-1 w-full rounded-full bg-[var(--bg-subtle)] overflow-hidden">
               <div
                 className="h-full bg-blue-600 dark:bg-blue-500 transition-[width] duration-150"
                 style={{
@@ -592,17 +595,17 @@ export function EchoCheckMonitor({
                       ? 'border-red-500 dark:border-red-500 bg-red-50/50 dark:bg-red-950/25'
                       : active
                         ? 'border-blue-600 dark:border-blue-500 bg-blue-50/60 dark:bg-blue-950/30'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-900/40 hover:border-slate-300 dark:hover:border-slate-700'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] hover:border-[var(--border-strong)]'
                   }`}
                 >
-                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  <div className="text-xs text-[var(--text-muted)] truncate">
                     {col.header}
                   </div>
                   <div
                     className={`mt-0.5 text-base font-mono-tabular font-semibold truncate ${
                       !cellValid
                         ? 'text-red-700 dark:text-red-400'
-                        : 'text-slate-900 dark:text-slate-100'
+                        : 'text-[var(--text-primary)]'
                     }`}
                   >
                     {cellVal || '—'}
@@ -613,7 +616,7 @@ export function EchoCheckMonitor({
           </div>
         </section>
       ) : (
-        <div className="my-auto py-16 text-center text-slate-500 dark:text-slate-400">
+        <div className="my-auto py-16 text-center text-[var(--text-muted)]">
           No entered values yet. Enter scores in Fast Entry first, then run Echo Check.
         </div>
       )}
@@ -629,7 +632,7 @@ export function EchoCheckMonitor({
               setCurrentIdx(0);
             }}
             disabled={items.length === 0}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Restart</span>
@@ -643,7 +646,7 @@ export function EchoCheckMonitor({
               setCurrentIdx((i) => Math.max(0, i - 1));
             }}
             disabled={safeIdx === 0 || items.length === 0}
-            className="inline-flex items-center gap-1 px-3.5 py-2.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
+            className="inline-flex items-center gap-1 px-3.5 py-2.5 text-xs font-medium rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 transition-colors"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Prev</span>
@@ -673,14 +676,14 @@ export function EchoCheckMonitor({
               setCurrentIdx((i) => Math.min(items.length - 1, i + 1));
             }}
             disabled={safeIdx >= items.length - 1 || items.length === 0}
-            className="inline-flex items-center gap-1 px-3.5 py-2.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
+            className="inline-flex items-center gap-1 px-3.5 py-2.5 text-xs font-medium rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 transition-colors"
           >
             <span>Next</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-[var(--text-muted)]">
           Space: Play / Pause · ← / →: Step item · E: Fix highlighted score
         </p>
       </footer>

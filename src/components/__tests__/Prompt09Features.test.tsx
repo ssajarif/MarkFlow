@@ -140,22 +140,62 @@ describe('Prompt 09: Theme System/Light/Dark, Custom Keypad Keywords, Latest But
   it('renders First-Run Welcome only on clean workspace, dismisses persistently, never blocks locked/corrupted vaults, and supports Getting started modal', async () => {
     installMatchMediaMock(false);
 
-    // 1. Clean state -> WelcomeView renders with brand name & actions
+    // 1. Clean state -> WelcomeView renders with brand name, refined copy, 5 concise steps, & actions
     const { unmount } = render(<App />);
     expect(screen.getByRole('heading', { name: /Welcome to MarkFlow/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Create a sheet/i })).toBeInTheDocument();
+    expect(screen.getByText(/Examination Marks Workspace/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Enter examination marks quickly and accurately, with verification checks and optional calculated columns.'
+      )
+    ).toBeInTheDocument();
+
+    expect(screen.getByText('1. Set Up or Import')).toBeInTheDocument();
+    expect(
+      screen.getByText('Configure your marksheet or import an existing CSV or Excel file.')
+    ).toBeInTheDocument();
+    expect(screen.getByText('2. Fast Entry')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Enter examination marks quickly using keyboard-friendly and mobile-friendly controls.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText('3. Full Sheet Review')).toBeInTheDocument();
+    expect(
+      screen.getByText('Review and edit the complete marksheet, including calculated columns.')
+    ).toBeInTheDocument();
+    expect(screen.getByText('4. Echo Check & Verification')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Confirm entries and check for duplicate IDs, invalid marks, missing values, and calculation errors.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText('5. Export & Finish')).toBeInTheDocument();
+    expect(
+      screen.getByText('Export your marksheet to CSV or Excel after reviewing the results.')
+    ).toBeInTheDocument();
+
+    expect(screen.getByText('Password-protected local workspace')).toBeInTheDocument();
+    expect(screen.getByText('Your marks stay on this device.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'MarkFlow stores your workspace locally in your browser. When you protect it with a password, your saved workspace is encrypted before being stored. Your examination data is not uploaded to a MarkFlow server.'
+      )
+    ).toBeInTheDocument();
+
+    expect(screen.getByRole('button', { name: /Create a new sheet/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Import a spreadsheet/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Restore workspace backup/i })).toBeInTheDocument();
 
-    // Dismiss via "Continue to workspace options" -> persists dismissal flag & shows RecoveryScreen
-    fireEvent.click(screen.getByRole('button', { name: /Continue to workspace options/i }));
+    // Dismiss via "Skip introduction" -> persists dismissal flag & shows RecoveryScreen
+    fireEvent.click(screen.getByRole('button', { name: /Skip introduction/i }));
     expect(localStorage.getItem(WELCOME_DISMISSED_KEY)).toBe('1');
     expect(screen.getByRole('button', { name: /New Workspace/i })).toBeInTheDocument();
 
     // Reload -> should NOT force welcome back
     unmount();
     render(<App />);
-    expect(screen.queryByRole('button', { name: /Continue to workspace options/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Skip introduction/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /New Workspace/i })).toBeInTheDocument();
 
     // TopBar "Getting started" opens guide modal and closes without creating sheets
@@ -185,7 +225,7 @@ describe('Prompt 09: Theme System/Light/Dark, Custom Keypad Keywords, Latest But
 
     render(<App />);
     expect(await screen.findByRole('heading', { name: /Protected Workspace/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Continue to workspace options/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Skip introduction/i })).not.toBeInTheDocument();
 
     // 3. Corrupted storage without welcome dismissal -> MUST go straight to Recovery corrupted view
     cleanup();
@@ -193,7 +233,7 @@ describe('Prompt 09: Theme System/Light/Dark, Custom Keypad Keywords, Latest But
     localStorage.setItem(VAULT_SLOT_A_KEY, '{corrupt');
     render(<App />);
     expect(await screen.findByRole('heading', { name: /Saved Workspace Unreadable/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Continue to workspace options/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Skip introduction/i })).not.toBeInTheDocument();
 
     // 4. Legacy migration without welcome dismissal -> MUST go straight to legacy migration screen
     cleanup();
@@ -501,5 +541,78 @@ describe('Prompt 09: Theme System/Light/Dark, Custom Keypad Keywords, Latest But
       />
     );
     expect(screen.queryByText(/Missing required values:/i)).not.toBeInTheDocument();
+  });
+
+  it('displays concise contextual help near Last Digits, calculation settings, keypad keywords, and mobile ABC toggle', () => {
+    installMatchMediaMock(false);
+
+    const idCol = createDefaultColumn(0, {
+      header: 'Student ID',
+      mode: 'suffix',
+      suffixPrefix: '20260',
+      suffixDigits: 3,
+      suffixZeroPad: true,
+    });
+    const markCol = createDefaultColumn(1, {
+      header: 'Mark',
+      mode: 'standard',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '100',
+        integerOnly: true,
+        blockInvalidAdvance: true,
+        allowedKeywords: ['Absent'],
+        keypadKeywords: ['Absent'],
+      },
+    });
+    const totalCol = createDefaultColumn(2, {
+      header: 'Total',
+      mode: 'calculated',
+      calculation: { operation: 'sum', sourceColIds: [markCol.id] },
+    });
+
+    const session: SheetSession = {
+      ...createInitialSession(),
+      config: { ...createInitialSession().config, columns: [idCol, markCol, totalCol] },
+      rows: [['20260001', '85', '85']],
+      rowHeaders: ['SL No. 1'],
+      activeRow: 0,
+      activeCol: 0,
+      setupCompleted: true,
+    };
+
+    const { unmount } = render(
+      <SetupView session={session} onApplySetup={vi.fn()} onResetAllData={vi.fn()} />
+    );
+
+    expect(
+      screen.getByText(/the fixed prefix repeats automatically on every row/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Show on Fast Entry keypad \(checked keywords appear as 1-tap buttons/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/non-numeric keywords require numeric mapping under source column validation/i)
+    ).toBeInTheDocument();
+
+    unmount();
+
+    render(
+      <FastEntryMonitor
+        session={session}
+        onUpdateCell={vi.fn()}
+        onSetCursor={vi.fn()}
+        onAddRow={vi.fn()}
+        onOpenEchoCheck={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByText(/Enter last 3 digits · prefix "20260" repeats automatically/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Tap ABC for full device keyboard · Enter advances to the next cell/i)
+    ).toBeInTheDocument();
   });
 });

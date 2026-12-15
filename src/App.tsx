@@ -1570,7 +1570,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleBackupWorkspace}
-                className="px-2.5 py-1 font-semibold rounded border border-red-300 dark:border-red-700 bg-white dark:bg-slate-900 text-red-700 dark:text-red-200"
+                className="px-2.5 py-1 font-semibold rounded border border-red-300 dark:border-red-700 bg-[var(--bg-surface)] text-red-700 dark:text-red-200 hover:bg-red-100/60 dark:hover:bg-red-950/50 transition-colors"
               >
                 Download Full Backup (.json)
               </button>
@@ -1583,7 +1583,7 @@ export default function App() {
                     // surfaced above
                   }
                 }}
-                className="px-2.5 py-1 font-medium rounded border border-red-200 dark:border-red-800 bg-white/80 dark:bg-slate-900/80 text-red-700 dark:text-red-300"
+                className="px-2.5 py-1 font-medium rounded border border-red-200 dark:border-red-800 bg-[var(--bg-surface)] text-red-700 dark:text-red-300 hover:bg-red-100/60 dark:hover:bg-red-950/50 transition-colors"
               >
                 Export Active CSV
               </button>
@@ -1840,7 +1840,7 @@ export default function App() {
 
       {pendingTopBarExport && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
           role="alertdialog"
           aria-modal="true"
           aria-label="Confirm export with verification issues"
@@ -1851,10 +1851,10 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1.5">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                 Issues detected before exporting {pendingTopBarExport.format.toUpperCase()}
               </h2>
-              <p className="text-slate-600 dark:text-slate-300">
+              <p className="text-[var(--text-secondary)]">
                 <strong>{pendingTopBarExport.session.config.name}</strong> has{' '}
                 {pendingTopBarExport.warnings.join(', ')}. Exporting will save the current data without modifying any values.
               </p>
@@ -1863,7 +1863,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPendingTopBarExport(null)}
-                className="px-3 py-1.5 font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                className="px-3 py-1.5 font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
               >
                 Cancel
               </button>

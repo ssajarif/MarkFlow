@@ -8,6 +8,7 @@ import {
   Keyboard,
   Lock,
   SlidersHorizontal,
+  Table2,
   Upload,
   X,
 } from 'lucide-react';
@@ -23,27 +24,28 @@ interface WelcomeViewProps {
 const WORKFLOW_STEPS = [
   {
     icon: SlidersHorizontal,
-    title: '1. Configure or import',
-    detail:
-      'Set up ID, score, and optional calculated columns, or import CSV/Excel sheets with validation rules.',
+    title: '1. Set Up or Import',
+    detail: 'Configure your marksheet or import an existing CSV or Excel file.',
   },
   {
     icon: Keyboard,
     title: '2. Fast Entry',
-    detail:
-      'Move script-by-script using Enter/Tab or the mobile keypad with quick keyword buttons and Undo/Redo.',
+    detail: 'Enter examination marks quickly using keyboard-friendly and mobile-friendly controls.',
+  },
+  {
+    icon: Table2,
+    title: '3. Full Sheet Review',
+    detail: 'Review and edit the complete marksheet, including calculated columns.',
   },
   {
     icon: ClipboardCheck,
-    title: '3. Echo Check & Verification',
-    detail:
-      'Confirm entries with timed read-back and jump straight to duplicate IDs, invalid marks, or missing values.',
+    title: '4. Echo Check & Verification',
+    detail: 'Confirm entries and check for duplicate IDs, invalid marks, missing values, and calculation errors.',
   },
   {
     icon: Download,
-    title: '4. Export & Finish',
-    detail:
-      'Download verified CSV or Excel files, verify your downloads, and erase local browser data when done.',
+    title: '5. Export & Finish',
+    detail: 'Export your marksheet to CSV or Excel after reviewing the results.',
   },
 ];
 
@@ -71,13 +73,13 @@ export function WelcomeView({
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1.5">
           <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
-            MarkFlow · Offline Examination Entry
+            MarkFlow · Examination Marks Workspace
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
             {mode === 'first-run' ? 'Welcome to MarkFlow' : 'Getting started with MarkFlow'}
           </h1>
           <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-            Built for fast, accurate examination marks entry with sequential IDs, Echo Check read-back, duplicate ID detection, and optional calculated totals.
+            Enter examination marks quickly and accurately, with verification checks and optional calculated columns.
           </p>
         </div>
         {mode === 'guide' && (
@@ -93,12 +95,15 @@ export function WelcomeView({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {WORKFLOW_STEPS.map((step) => {
+        {WORKFLOW_STEPS.map((step, idx) => {
           const Icon = step.icon;
+          const spanFull = idx === WORKFLOW_STEPS.length - 1 && WORKFLOW_STEPS.length % 2 === 1;
           return (
             <div
               key={step.title}
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] p-3.5 space-y-1.5"
+              className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] p-3.5 space-y-1.5 ${
+                spanFull ? 'sm:col-span-2' : ''
+              }`}
             >
               <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
                 <Icon className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
@@ -116,10 +121,13 @@ export function WelcomeView({
         </div>
         <div className="space-y-1 text-xs">
           <p className="font-semibold text-emerald-950 dark:text-emerald-100">
-            Local AES-256-GCM workspace encryption
+            Password-protected local workspace
+          </p>
+          <p className="font-medium text-emerald-950 dark:text-emerald-100">
+            Your marks stay on this device.
           </p>
           <p className="text-emerald-900/90 dark:text-emerald-200/90 leading-relaxed">
-            Your marks stay offline inside this browser—never uploaded anywhere. Protecting a workspace with a password encrypts automatic local recovery copies on shared computers, and you can wipe all local data after saving your exports.
+            MarkFlow stores your workspace locally in your browser. When you protect it with a password, your saved workspace is encrypted before being stored. Your examination data is not uploaded to a MarkFlow server.
           </p>
         </div>
       </div>
@@ -133,7 +141,7 @@ export function WelcomeView({
               className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-xl shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
             >
               <FilePlus2 className="w-4 h-4" />
-              <span>Create a sheet</span>
+              <span>Create a new sheet</span>
             </button>
 
             <button
@@ -161,7 +169,7 @@ export function WelcomeView({
               onClick={onDismiss}
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline underline-offset-4 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
-              <span>Continue to workspace options</span>
+              <span>Skip introduction</span>
             </button>
           </div>
         </div>
@@ -186,7 +194,7 @@ export function WelcomeView({
   if (mode === 'guide') {
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-4"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
         role="dialog"
         aria-modal="true"
         aria-label="Getting started with MarkFlow"

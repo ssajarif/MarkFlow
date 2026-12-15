@@ -516,7 +516,7 @@ export function SetupView({
               <button
                 type="button"
                 onClick={() => setPendingPreset(null)}
-                className="px-3 py-1.5 font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                className="px-3 py-1.5 font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 Cancel
               </button>
@@ -689,10 +689,10 @@ export function SetupView({
                   </div>
 
                   <div className="sm:col-span-6">
-                    <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                    <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                       Input Mode
                     </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
                       {(
                         [
                           { id: 'standard', label: 'Standard' },
@@ -707,8 +707,8 @@ export function SetupView({
                           onClick={() => requestModeChange(idx, opt.id)}
                           className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                             col.mode === opt.id
-                              ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                              ? 'bg-[var(--bg-input)] text-[var(--text-primary)] shadow-sm'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
                           {opt.label}
@@ -724,7 +724,7 @@ export function SetupView({
                       onClick={() => moveColumn(idx, idx - 1)}
                       title={`Move ${colLabel} up`}
                       aria-label={`Move ${colLabel} up`}
-                      className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                      className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-30 disabled:pointer-events-none transition-colors"
                     >
                       <ArrowUp className="w-4 h-4" />
                     </button>
@@ -734,7 +734,7 @@ export function SetupView({
                       onClick={() => moveColumn(idx, idx + 1)}
                       title={`Move ${colLabel} down`}
                       aria-label={`Move ${colLabel} down`}
-                      className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                      className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-30 disabled:pointer-events-none transition-colors"
                     >
                       <ArrowDown className="w-4 h-4" />
                     </button>
@@ -744,7 +744,7 @@ export function SetupView({
                       onClick={() => requestDropColumns([idx])}
                       title={`Delete ${colLabel}`}
                       aria-label={`Delete ${colLabel}`}
-                      className="p-2 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                      className="p-2 rounded-lg text-[var(--text-muted)] hover:text-red-600 dark:hover:text-red-400 hover:bg-[var(--bg-subtle)] disabled:opacity-30 disabled:pointer-events-none transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -771,7 +771,7 @@ export function SetupView({
                       <button
                         type="button"
                         onClick={() => setPendingModeChange(null)}
-                        className="px-3 py-1.5 font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                        className="px-3 py-1.5 font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                       >
                         Cancel
                       </button>
@@ -780,9 +780,9 @@ export function SetupView({
                 )}
 
                 {col.mode === 'sequential' && (
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="pt-3 border-t border-[var(--border-subtle)] grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div>
-                      <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+                      <label className="block text-xs text-[var(--text-secondary)] mb-1">
                         Prefix (optional)
                       </label>
                       <input
@@ -790,11 +790,11 @@ export function SetupView({
                         value={col.seqPrefix}
                         onChange={(e) => updateColumn(idx, { seqPrefix: e.target.value })}
                         placeholder="None"
-                        className="w-full px-2.5 py-1.5 text-xs font-mono rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                        className="w-full px-2.5 py-1.5 text-xs font-mono rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+                      <label className="block text-xs text-[var(--text-secondary)] mb-1">
                         Start Number
                       </label>
                       <input
@@ -803,11 +803,11 @@ export function SetupView({
                         onChange={(e) =>
                           updateColumn(idx, { seqStart: parseInt(e.target.value || '0', 10) })
                         }
-                        className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                        className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+                      <label className="block text-xs text-[var(--text-secondary)] mb-1">
                         Step
                       </label>
                       <input
@@ -816,11 +816,11 @@ export function SetupView({
                         onChange={(e) =>
                           updateColumn(idx, { seqStep: parseInt(e.target.value || '1', 10) })
                         }
-                        className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                        className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+                      <label className="block text-xs text-[var(--text-secondary)] mb-1">
                         Min Digits (Pad)
                       </label>
                       <input
@@ -831,10 +831,10 @@ export function SetupView({
                         onChange={(e) =>
                           updateColumn(idx, { seqPadLength: parseInt(e.target.value || '0', 10) })
                         }
-                        className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                        className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
-                    <div className="col-span-2 sm:col-span-4 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                    <div className="col-span-2 sm:col-span-4 text-xs text-[var(--text-muted)] font-mono tabular-nums">
                       Preview: {generateSequentialValue(col, 0)}, {generateSequentialValue(col, 1)},{' '}
                       {generateSequentialValue(col, 2)}...
                     </div>
@@ -842,10 +842,10 @@ export function SetupView({
                 )}
 
                 {col.mode === 'suffix' && (
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
+                  <div className="pt-3 border-t border-[var(--border-subtle)] space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="sm:col-span-2">
-                        <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+                        <label className="block text-xs text-[var(--text-secondary)] mb-1">
                           Fixed Prefix (auto-prepended)
                         </label>
                         <input
@@ -853,11 +853,11 @@ export function SetupView({
                           value={col.suffixPrefix}
                           onChange={(e) => updateColumn(idx, { suffixPrefix: e.target.value })}
                           placeholder="e.g. 20260"
-                          className="w-full px-2.5 py-1.5 text-xs font-mono rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+                        <label className="block text-xs text-[var(--text-secondary)] mb-1">
                           Last Digits Count
                         </label>
                         <input
@@ -870,38 +870,42 @@ export function SetupView({
                               suffixDigits: Math.max(1, Math.min(10, parseInt(e.target.value || '2', 10))),
                             })
                           }
-                          className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                         />
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                       <div className="flex flex-wrap items-center gap-4">
-                        <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <label className="inline-flex items-center gap-2 text-[var(--text-secondary)] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={col.suffixZeroPad}
                             onChange={(e) => updateColumn(idx, { suffixZeroPad: e.target.checked })}
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                            className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
                           />
                           <span>Zero-pad to {col.suffixDigits} digits</span>
                         </label>
-                        <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <label className="inline-flex items-center gap-2 text-[var(--text-secondary)] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={col.autoAdvanceOnDigits}
                             onChange={(e) =>
                               updateColumn(idx, { autoAdvanceOnDigits: e.target.checked })
                             }
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                            className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
                           />
                           <span>Auto-advance after {col.suffixDigits} digits typed</span>
                         </label>
                       </div>
-                      <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      <span className="font-mono tabular-nums text-[var(--text-muted)]">
                         Typing &ldquo;42&rdquo; → {combineSuffixValue(col, '42')}
                       </span>
                     </div>
+
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      Enter only the final digits during Fast Entry — the fixed prefix repeats automatically on every row (allowed keywords override the prefix).
+                    </p>
                   </div>
                 )}
 
@@ -913,12 +917,12 @@ export function SetupView({
                   const candidateSources = config.columns.filter((other) => other.id !== col.id);
 
                   return (
-                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
+                    <div className="pt-3 border-t border-[var(--border-subtle)] space-y-3">
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                         <div>
                           <label
                             htmlFor={`calc-op-${col.id}`}
-                            className="block text-xs text-slate-500 dark:text-slate-400 mb-1"
+                            className="block text-xs text-[var(--text-secondary)] mb-1"
                           >
                             Calculation Operation
                           </label>
@@ -928,7 +932,7 @@ export function SetupView({
                             onChange={(e) =>
                               updateCalc({ operation: e.target.value as CalculationOperation })
                             }
-                            className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                            className="w-full px-2.5 py-1.5 text-xs rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                           >
                             <option value="sum">Sum of selected columns</option>
                             <option value="best_of">Best N of selected columns</option>
@@ -940,7 +944,7 @@ export function SetupView({
                           <div>
                             <label
                               htmlFor={`calc-best-${col.id}`}
-                              className="block text-xs text-slate-500 dark:text-slate-400 mb-1"
+                              className="block text-xs text-[var(--text-secondary)] mb-1"
                             >
                               Best N Count
                             </label>
@@ -955,7 +959,7 @@ export function SetupView({
                                   bestCount: Math.max(1, parseInt(e.target.value || '1', 10)),
                                 })
                               }
-                              className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                              className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                             />
                           </div>
                         )}
@@ -963,7 +967,7 @@ export function SetupView({
                         <div>
                           <label
                             htmlFor={`calc-dec-${col.id}`}
-                            className="block text-xs text-slate-500 dark:text-slate-400 mb-1"
+                            className="block text-xs text-[var(--text-secondary)] mb-1"
                           >
                             Decimal Precision
                           </label>
@@ -976,7 +980,7 @@ export function SetupView({
                                   e.target.value === 'auto' ? null : parseInt(e.target.value, 10),
                               })
                             }
-                            className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                            className="w-full px-2.5 py-1.5 text-xs rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                           >
                             <option value="auto">Auto (clean decimals)</option>
                             <option value="0">0 decimal places</option>
@@ -988,7 +992,7 @@ export function SetupView({
                       </div>
 
                       <div className="space-y-1.5">
-                        <span className="block text-xs text-slate-500 dark:text-slate-400">
+                        <span className="block text-xs text-[var(--text-secondary)]">
                           Source Columns ({calc.sourceColIds.length} selected · blank cells ignored)
                         </span>
                         {candidateSources.length === 0 ? (
@@ -1010,10 +1014,10 @@ export function SetupView({
                                   key={src.id}
                                   className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs ${
                                     wouldCycle
-                                      ? 'border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-900/40 opacity-60'
+                                      ? 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] opacity-60'
                                       : checked
-                                        ? 'border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-slate-900 dark:text-slate-100'
-                                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300'
+                                        ? 'border-blue-300 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-[var(--text-primary)]'
+                                        : 'border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-secondary)]'
                                   }`}
                                 >
                                   <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -1038,7 +1042,7 @@ export function SetupView({
                                           });
                                         }
                                       }}
-                                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                                      className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
                                     />
                                     <span>{srcLabel}</span>
                                     {wouldCycle && (
@@ -1049,7 +1053,7 @@ export function SetupView({
                                   </label>
 
                                   {checked && calc.operation === 'weighted_sum' && (
-                                    <label className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                    <label className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
                                       <span>×</span>
                                       <input
                                         type="number"
@@ -1065,7 +1069,7 @@ export function SetupView({
                                             },
                                           });
                                         }}
-                                        className="w-14 px-1.5 py-0.5 text-xs font-mono tabular-nums rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                                        className="w-14 px-1.5 py-0.5 text-xs font-mono tabular-nums rounded border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)]"
                                       />
                                     </label>
                                   )}
@@ -1076,8 +1080,14 @@ export function SetupView({
                         )}
                       </div>
 
-                      <div className="text-xs text-slate-500 dark:text-slate-400">
-                        {describeCalculationSummary(col, config.columns)} · Read-only during entry; non-numeric sources report an error instead of treating text as 0.
+                      <div className="text-xs text-[var(--text-muted)]">
+                        {describeCalculationSummary(col, config.columns)} ·{' '}
+                        {calc.operation === 'best_of'
+                          ? 'Sums the top N numeric scores'
+                          : calc.operation === 'weighted_sum'
+                            ? 'Multiplies each source by its weight'
+                            : 'Adds all selected numeric scores'}{' '}
+                        · Read-only during entry; non-numeric keywords require numeric mapping under source column validation or raise an error.
                       </div>
                     </div>
                   );
@@ -1085,14 +1095,14 @@ export function SetupView({
 
                 {/* Column Verification & Validation Options */}
                 {col.mode !== 'calculated' && (
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
+                <div className="pt-3 border-t border-[var(--border-subtle)] space-y-3">
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={isIdentifierColumn(col)}
                         onChange={(e) => updateColumn(idx, { isIdentifier: e.target.checked })}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                        className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
                       />
                       <span>Student ID / Identifier column</span>
                     </label>
@@ -1107,7 +1117,7 @@ export function SetupView({
                       <span>Required (flag missing values)</span>
                     </label>
 
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={Boolean(col.validation?.enabled)}
@@ -1124,7 +1134,7 @@ export function SetupView({
                             validation: { ...current, enabled: e.target.checked },
                           });
                         }}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                        className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
                       />
                       <span>Enable input validation (e.g. min / max range)</span>
                     </label>
@@ -1134,7 +1144,7 @@ export function SetupView({
                     <div className="space-y-3">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
                         <div>
-                          <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+                          <label className="block text-xs text-[var(--text-secondary)] mb-1">
                             Min Value (optional)
                           </label>
                           <input
@@ -1147,11 +1157,11 @@ export function SetupView({
                               })
                             }
                             placeholder="e.g. 0 or 1"
-                            className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                            className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+                          <label className="block text-xs text-[var(--text-secondary)] mb-1">
                             Max Value (optional)
                           </label>
                           <input
@@ -1164,10 +1174,10 @@ export function SetupView({
                               })
                             }
                             placeholder="e.g. 20 or 120"
-                            className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                            className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                           />
                         </div>
-                        <label className="inline-flex items-center gap-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <label className="inline-flex items-center gap-2 py-1.5 text-xs text-[var(--text-secondary)] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={col.validation.integerOnly}
@@ -1176,11 +1186,11 @@ export function SetupView({
                                 validation: { ...col.validation!, integerOnly: e.target.checked },
                               })
                             }
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                            className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
                           />
                           <span>Whole numbers</span>
                         </label>
-                        <label className="inline-flex items-center gap-2 py-1.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <label className="inline-flex items-center gap-2 py-1.5 text-xs text-[var(--text-secondary)] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={col.validation.blockInvalidAdvance}
@@ -1192,7 +1202,7 @@ export function SetupView({
                                 },
                               })
                             }
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                            className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
                           />
                           <span>Block Enter if invalid</span>
                         </label>
@@ -1200,7 +1210,7 @@ export function SetupView({
 
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                          <label className="block text-xs text-slate-500 dark:text-slate-400">
+                          <label className="block text-xs text-[var(--text-secondary)]">
                             Allowed Text Keywords (comma-separated, optional)
                           </label>
                           <button
@@ -1300,7 +1310,7 @@ export function SetupView({
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-[11px] text-[var(--text-muted)]">
-                                  Show on Fast Entry keypad (optional · none selected by default)
+                                  Show on Fast Entry keypad (checked keywords appear as 1-tap buttons in Numpad &amp; ABC modes)
                                 </span>
                                 <div className="flex items-center gap-2 text-[11px]">
                                   <button
@@ -1441,13 +1451,13 @@ export function SetupView({
 
           <div
             data-row-headers-section="true"
-            className="p-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-rowhdr)] space-y-5 shadow-xs"
+            className="p-5 rounded-xl border border-[var(--border-rowhdr)] bg-[var(--bg-surface-rowhdr)] space-y-5 shadow-xs"
           >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label
                   htmlFor="initial-rows"
-                  className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5"
+                  className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5"
                 >
                   Initial Number of Rows
                 </label>
@@ -1463,22 +1473,22 @@ export function SetupView({
                       initialRowCount: Math.max(1, parseInt(e.target.value || '1', 10)),
                     })
                   }
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                   Row Header Style
                 </span>
-                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-strong)]">
                   <button
                     type="button"
                     onClick={() => setConfig({ ...config, rowHeaderMode: 'auto' })}
                     className={`py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${
                       config.rowHeaderMode === 'auto'
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        ? 'bg-[var(--bg-input)] text-[var(--text-primary)] shadow-sm'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     Auto Numbered (SL No. 1, 2...)
@@ -1488,8 +1498,8 @@ export function SetupView({
                     onClick={() => setConfig({ ...config, rowHeaderMode: 'custom' })}
                     className={`py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${
                       config.rowHeaderMode === 'custom'
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        ? 'bg-[var(--bg-input)] text-[var(--text-primary)] shadow-sm'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     Custom Row Headers List
@@ -1502,7 +1512,7 @@ export function SetupView({
               <div>
                 <label
                   htmlFor="row-prefix"
-                  className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5"
+                  className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5"
                 >
                   Row Header Label Prefix
                 </label>
@@ -1512,14 +1522,14 @@ export function SetupView({
                   value={config.rowHeaderPrefix}
                   onChange={(e) => setConfig({ ...config, rowHeaderPrefix: e.target.value })}
                   placeholder="SL No."
-                  className="w-full sm:w-64 px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full sm:w-64 px-3 py-2 text-sm rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
             ) : (
               <div>
                 <label
                   htmlFor="custom-row-headers"
-                  className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5"
+                  className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5"
                 >
                   Paste or Enter Row Headers (one per line)
                 </label>
@@ -1529,32 +1539,32 @@ export function SetupView({
                   value={customHeadersText}
                   onChange={(e) => setCustomHeadersText(e.target.value)}
                   placeholder={'2106001 - Alice\n2106002 - Bob\n2106003 - Carol'}
-                  className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
             )}
 
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2.5 text-sm">
-              <label className="inline-flex items-center gap-2.5 text-slate-700 dark:text-slate-300 cursor-pointer">
+            <div className="pt-3 border-t border-[var(--border-rowhdr)] flex flex-col gap-2.5 text-sm">
+              <label className="inline-flex items-center gap-2.5 text-[var(--text-primary)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={config.skipSequentialInEntry}
                   onChange={(e) =>
                     setConfig({ ...config, skipSequentialInEntry: e.target.checked })
                   }
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                  className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
                 />
                 <span>Skip auto-sequential columns during fast entry (jump straight to score cells)</span>
               </label>
 
-              <label className="inline-flex items-center gap-2.5 text-slate-700 dark:text-slate-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2.5 text-[var(--text-primary)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={config.includeRowHeaderInExport}
                   onChange={(e) =>
                     setConfig({ ...config, includeRowHeaderInExport: e.target.checked })
                   }
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                  className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
                 />
                 <span>Include row headers as first column in CSV / Excel exports</span>
               </label>
@@ -1562,12 +1572,12 @@ export function SetupView({
               {(hasEnteredScores || sheetHasUserData || session.setupCompleted) &&
                 config.columns.some((c) => c.mode === 'sequential') && (
                   <div className="space-y-2">
-                    <label className="inline-flex items-center gap-2.5 text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <label className="inline-flex items-center gap-2.5 text-[var(--text-primary)] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={forceRefill}
                         onChange={(e) => handleForceRefillToggle(e.target.checked)}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                        className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
                       />
                       <span>Re-populate sequential columns from start number</span>
                     </label>
@@ -1602,7 +1612,7 @@ export function SetupView({
                           <button
                             type="button"
                             onClick={() => setPendingRefillConfirm(null)}
-                            className="px-3 py-1.5 font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                            className="px-3 py-1.5 font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                           >
                             Cancel
                           </button>
@@ -1622,7 +1632,7 @@ export function SetupView({
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-red-600 dark:hover:text-red-400 transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Clear all entered data</span>
@@ -1645,7 +1655,7 @@ export function SetupView({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="px-2.5 py-1 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                  className="px-2.5 py-1 text-xs font-medium rounded border border-[var(--border-strong)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Cancel
                 </button>

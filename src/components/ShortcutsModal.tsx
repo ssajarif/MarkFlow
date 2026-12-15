@@ -57,7 +57,7 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="shortcuts-title"
@@ -84,17 +84,17 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
         <div className="p-6 space-y-6 overflow-y-auto">
           {SHORTCUT_GROUPS.map((group) => (
             <div key={group.title}>
-              <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-3">
+              <h3 className="text-xs font-semibold text-[var(--text-muted)] mb-3">
                 {group.title}
               </h3>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
+              <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] rounded-lg overflow-hidden">
                 {group.items.map((item) => (
                   <div
                     key={item.keys}
                     className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm"
                   >
-                    <span className="text-slate-700 dark:text-slate-300">{item.desc}</span>
-                    <kbd className="font-mono text-xs px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 whitespace-nowrap shrink-0">
+                    <span className="text-[var(--text-secondary)]">{item.desc}</span>
+                    <kbd className="font-mono text-xs px-2 py-1 rounded bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-strong)] whitespace-nowrap shrink-0">
                       {item.keys}
                     </kbd>
                   </div>
