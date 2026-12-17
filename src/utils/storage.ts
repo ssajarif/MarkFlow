@@ -24,14 +24,19 @@ import {
   reconcileKeypadKeywords,
 } from './seqAndSuffix';
 
+// Historical key names intentionally retained so existing encrypted vaults remain decryptable
+// and Export & Finish cleanup can reliably detect and erase all workspace data.
 export const VAULT_SLOT_A_KEY = 'marks_entry_vault_a_v1';
 export const VAULT_SLOT_B_KEY = 'marks_entry_vault_b_v1';
 export const VAULT_PTR_KEY = 'marks_entry_vault_ptr_v1';
 
+// Pre-encryption ScriptEntry keys intentionally retained for safe legacy detection,
+// password-protected migration, and verified cleanup.
 export const LEGACY_SESSIONS_KEY = 'scriptentry_sessions_v1';
 export const LEGACY_ACTIVE_ID_KEY = 'scriptentry_active_id_v1';
 export const LEGACY_ECHO_KEY = 'scriptentry_echo_v1';
 
+// Historical theme key intentionally retained (with index.html bootstrap) so existing users keep their theme choice.
 export const THEME_KEY = 'scriptentry_theme';
 export const WELCOME_DISMISSED_KEY = 'markflow_welcome_dismissed_v1';
 

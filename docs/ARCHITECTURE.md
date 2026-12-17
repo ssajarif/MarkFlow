@@ -90,9 +90,8 @@ Fast Entry and Echo Check share the reusable `ColumnSelectionPanel` UI component
 
 ---
 
-## 5. Known Legacy Naming & Codebase Discrepancies
+## 5. Compatibility Identifiers & Design Notes
 
-Inspecting the repository reveals several internal template or historical naming artifacts left over from earlier iterations:
-- **App Title vs. Internal Metadata:** Visible UI branding, `index.html`, and live URL use **MarkFlow**, whereas `package.json` has `"name": "react-example"`, `metadata.json` names `"ScriptEntry"` (and erroneously claims `"text-to-speech echo check"` even though Echo Check has no audio/speech code), `workspaceBackup.ts` exports `app: "Marks Entry"`, and storage/theme keys use `marks_entry_*` and `scriptentry_*`.
-- **Unused Template Files:** `.env.example` documents `GEMINI_API_KEY` and `APP_URL`, and `vite.config.ts` injects `GEMINI_API_KEY`, though zero MarkFlow features consume AI APIs.
+- **Updated Branding vs. Retained Compatibility Keys:** User-facing metadata (`metadata.json`), npm package naming (`package.json` `"markflow"`), and exported workspace backups (`app: "MarkFlow"`, `markflow-workspace-*.marks-backup.json`) use **MarkFlow** branding, while internal storage keys (`marks_entry_vault_a_v1`, `marks_entry_vault_b_v1`, `marks_entry_vault_ptr_v1`, `scriptentry_sessions_v1`, `scriptentry_active_id_v1`, `scriptentry_echo_v1`, `scriptentry_theme`) and the backup format ID (`"marks-entry-workspace-backup"`) are intentionally preserved so existing encrypted workspaces, legacy migrations, saved themes, and prior backup files remain compatible.
+- **Build & Dev Environment:** `vite.config.ts` has no external API keys or `loadEnv()` usage; only `process.env.DISABLE_HMR` is checked for Google AI Studio dev mode.
 - **Echo Check Visual-Only Design:** Echo Check does not implement Web Speech synthesis, audio files, or column-specific abbreviations.

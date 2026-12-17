@@ -18,9 +18,9 @@ Every push to `main` automatically runs `npm test`, `npm run lint`, and `npm run
 
 ## 2. Current Test Suite Inventory
 
-**Total:** **20 test files** containing **113 tests** (`src/utils/__tests__/` and `src/components/__tests__/`).
+**Total:** **20 test files** containing **115 tests** (`src/utils/__tests__/` and `src/components/__tests__/`).
 
-### Utility Tests (`src/utils/__tests__/`) — 10 Files, 69 Tests
+### Utility Tests (`src/utils/__tests__/`) — 10 Files, 71 Tests
 
 | File | Tests | Scope Covered |
 | :--- | :---: | :--- |
@@ -33,7 +33,7 @@ Every push to `main` automatically runs `npm test`, `npm run lint`, and `npm run
 | `storage.test.ts` | 10 | Dual-slot `localStorage` atomic commit, pointer fallback on slot corruption, quota failure handling, payload sanitization, legacy plaintext detection & verified erasure |
 | `vaultLifecycle.test.ts` | 4 | Password rotation across both slots (and stale backup cleanup on failure), safe legacy plaintext migration & verification |
 | `verification.test.ts` | 6 | Duplicate ID normalization (leading zeros kept, outer whitespace ignored), missing required values, invalid cells, calculation errors, workspace summary |
-| `workspaceBackup.test.ts` | 4 | Backup payload serialization, JSON validation, rejection of malformed/oversized backup files, workspace summary counts |
+| `workspaceBackup.test.ts` | 6 | Backup payload serialization, `MarkFlow` branding/filename with legacy `'Marks Entry'` restore compatibility, JSON/format validation, rejection of malformed backup files, workspace summary counts |
 
 ### Component & Integration Tests (`src/components/__tests__/`) — 10 Files, 44 Tests
 

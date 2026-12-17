@@ -4,31 +4,54 @@
 
 MarkFlow is built for teachers and examination staff who need to enter, verify, calculate, and export examination scores quickly without sending student data to external servers.
 
-**Live Application:** [https://ssajarif.github.io/MarkFlow/](https://ssajarif.github.io/MarkFlow/)
+**Live Application:** [https://ssajarif.github.io/MarkFlow/](https://ssajarif.github.io/MarkFlow/) · **[Read the User Guide](./docs/USER_GUIDE.md)**
 
-> **[Screenshot Placeholder — `docs/images/markflow-overview.png`]**
-> *Capture: MarkFlow Fast Entry workspace on desktop (`1280×800`) showing the TopBar (`MarkFlow · Saved`, navigation tabs, and action toolbar), column selection checkboxes, active row inputs, and calculated total.*
+---
+
+## Application Overview
+
+MarkFlow guides you from sheet configuration or spreadsheet import through high-speed entry, visual verification, and spreadsheet export—all inside your browser with local AES-256-GCM encryption.
+
+![MarkFlow Welcome screen showing the 5-step workflow and local encryption options](docs/images/welcome.png)
+*The MarkFlow welcome screen introduces the 5-step examination workflow and lets you create a new sheet, import an existing spreadsheet, or restore a workspace backup.*
 
 ---
 
 ## Core Features (Implemented)
 
+### Fast Marks Entry (Desktop & Mobile)
+
+- **Desktop Fast Entry Monitor:** Displays one student record at a time in high-contrast tabular typography so your eyes stay on the script in front of you. Includes per-column selection checkboxes, range and whole-number validation, allowed keyword shortcuts (e.g., `Abs`, `Absent`, `Cancelled`), row jump (`Ctrl+G`), Undo/Redo history, and automatic calculated column previews.
+
+![MarkFlow Fast Entry on desktop](docs/images/fast-entry-desktop.png)
+*Desktop Fast Entry (`1440×900`): per-column inclusion checkboxes, Last-Digits student ID prefixing (`2401` + `005`), live validated mark cells, read-only `Total` calculation, and keyboard navigation controls.*
+
+- **Responsive Mobile Entry:** On phones (`< 768px`), Fast Entry switches to a sticky compact 4-column numeric keypad (`<= 50dvh`) with row navigation (`Prev`, `Next`, `Latest`, `+ Row`), optional 1-tap keyword buttons, a 2-row `Enter` key, and a gear (`⚙`) menu to switch to your device's `ABC` / `123` keyboards or minimize the keypad.
+
+![MarkFlow Fast Entry on mobile with compact numeric keypad](docs/images/fast-entry-mobile.png)
+*Mobile Fast Entry (`390×844`): active row cards paired with the sticky compact numeric keypad, keyword button (`Abs`), and quick row navigation.*
+
+### Full Sheet Review, Verification & Calculated Columns
+
+- **Full Sheet Grid & Live Diagnostics:** View and edit all rows in a filterable spreadsheet table, switch between multiple sheets in the same encrypted workspace, insert or edit live **Calculated** columns (`Sum`, `Best N`, or `Weighted Sum` with optional decimal precision and keyword numeric mapping), and review live counts for duplicate IDs, invalid marks, missing required fields, calculation errors, and incomplete rows.
+
+![MarkFlow Full Sheet review with calculated Total column and Verification Summary](docs/images/full-sheet.png)
+*Full Sheet review showing the Verification Summary banner, row filter, multi-sheet switcher, `Edit/Insert Calculated Column` button, and calculated `Total` column.*
+
+### Security, Setup, Verification & Export
+
 - **100% Offline Client-Side Execution:** Runs completely inside your browser. Zero external API calls, cloud databases, analytics, or user accounts.
-- **Local Password Protection & AES-256-GCM Vault:** Protects unfinished workspaces in `localStorage` using PBKDF2-SHA256 (`600,000` iterations) key derivation and dual-slot atomic writes, with manual lock (`Ctrl+Shift+L`), configurable inactivity auto-lock, and final erasure.
-- **Flexible Sheet Setup & Presets:** Quick presets (`ID + Score`, `ID + Q1–Q4`, `Last-Digits ID`), custom or auto-numbered row headers, column reordering, and up to four column modes:
-  - **Standard** (free text or validated marks)
-  - **Sequential** (auto-prefilled serial IDs with prefix, start, step, and zero padding)
-  - **Last Digits (`suffix`)** (auto-prepends a fixed ID prefix while shifting entered trailing digits)
-  - **Calculated** (`Sum`, `Best N`, or `Weighted Sum` with optional decimal rounding and keyword numeric mapping)
-- **Fast Entry Monitor (Desktop & Mobile):** High-contrast single-row entry workspace with per-column inclusion checkboxes, range/whole-number validation, allowed keyword buttons (such as `Absent`, `Cancelled`, `Expelled`), row jump (`Ctrl+G`), Undo/Redo history, and a compact, minimizable mobile numeric keypad (`<= 50dvh`) with `ABC` / `123` native keyboard switching.
-- **Echo Check Sequence (Visual Timed Verification):** Displays entered values one cell at a time at a configurable display duration (`0.3s–4.0s`) and pause gap (`0.0s–3.0s`), with per-column selection checkboxes, `Prev invalid` / `Next invalid` jumps, duplicate ID warnings, and inline editing (`E`). *(Visual replay only — no text-to-speech or audio playback is implemented.)*
-- **Full Sheet View & Live Diagnostics:** Filterable multi-row table, multi-sheet switcher, inline editing, **Edit/Insert Calculated Column** modal, and verification counts for duplicate IDs, invalid marks, missing required values, and calculation errors.
+- **Local Password Protection & AES-256-GCM Vault:** Protects unfinished workspaces in `localStorage` using PBKDF2-SHA256 (`600,000` iterations) key derivation and dual-slot atomic writes, with manual lock (`Ctrl+Shift+L`), configurable inactivity auto-lock, and verified local erasure on finish.
+- **Flexible Sheet Setup & Presets:** Quick presets (`ID + Score`, `ID + Q1–Q4`, `Last-Digits ID`), custom or auto-numbered row headers, column reordering, and four column modes (**Standard**, **Sequential**, **Last Digits**, and **Calculated**).
+- **Echo Check Sequence (Visual Timed Verification):** Steps through entered values one cell at a time at a configurable display duration (`0.3s–4.0s`) and pause gap (`0.0s–3.0s`), with per-column selection checkboxes, `Prev invalid` / `Next invalid` jumps, duplicate ID warnings, and inline editing (`E`). *(Visual replay only — no text-to-speech or audio playback is implemented.)*
 - **Spreadsheet Import & Export:** Imports `.csv`, `.tsv`, `.txt`, `.xlsx`, and `.xls`; exports UTF-8 BOM `.csv` (with CSV formula-injection neutralization), `.xlsx` (single sheet or multi-sheet `Download All Sheets`), `.xls`, and full workspace `.marks-backup.json` backups.
 - **Accessible Light & Dark Themes:** Warm cream light mode, dark mode, and system-following theme (`Ctrl+L`) using locally bundled Plus Jakarta Sans and JetBrains Mono fonts.
 
 ---
 
 ## Quick Start
+
+For a complete visual walkthrough of every screen, see the **[MarkFlow User Guide](./docs/USER_GUIDE.md)**.
 
 ### Use Online or Offline in Your Browser
 1. Open [https://ssajarif.github.io/MarkFlow/](https://ssajarif.github.io/MarkFlow/) in a modern desktop or mobile browser over HTTPS.

@@ -10,8 +10,7 @@ Inspection of the MarkFlow source code (`src/` and `index.html`) confirms:
 - **No external API calls:** There are zero `fetch`, `XMLHttpRequest`, `axios`, WebSocket, telemetry, or analytics calls in the application runtime.
 - **Locally bundled fonts:** `Plus Jakarta Sans` and `JetBrains Mono` are bundled via `@fontsource/*` npm packages—no external font CDN requests are made at runtime.
 - **No IndexedDB:** MarkFlow does not use `IndexedDB` or browser extension storage.
-
-> **Important Nuance on Environment Config:** The repository template includes `.env.example` with `GEMINI_API_KEY` and `APP_URL`, and `vite.config.ts` references those variables at build time (`define`), even though the client application code does not use Gemini or backend services. See [Development Guide](./DEVELOPMENT.md#4-environment-configuration-envexample--viteconfigts).
+- **No external API environment configuration:** No `.env` file or API keys are required or injected at build time (`vite.config.ts` only checks the dev-only `DISABLE_HMR` toggle; see [Development Guide](./DEVELOPMENT.md#4-environment-variables--viteconfigts)).
 
 ---
 

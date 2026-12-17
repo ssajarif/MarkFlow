@@ -1,6 +1,6 @@
 {
-  "name": "ScriptEntry",
-  "description": "Fast offline exam script data entry with sequential prefilling, last-digit entry, giant single-row monitor, CSV/XLSX/XLS export, and text-to-speech echo check.",
+  "name": "MarkFlow",
+  "description": "Offline examination marks workspace for fast marks entry, visual verification, calculated columns, spreadsheet import/export, and password-protected local storage.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

@@ -45,21 +45,17 @@ This runs `vite --port=3000 --host=0.0.0.0`. Access the app locally at `http://l
 | `npm run test:watch` | `vitest` | Run Vitest in interactive watch mode |
 | `npm run clean` | `rm -rf dist server.js` | Remove build artifacts |
 
-> **Package & Naming Notes:** `package.json` currently uses `"name": "react-example"` and `"version": "0.0.0"`. Only `tsc --noEmit` is configured under `"lint"` (there is no ESLint configuration in `package.json`).
+> **Tooling Notes:** `package.json` uses `"name": "markflow"` and `"version": "0.0.0"`. Only `tsc --noEmit` is configured under `"lint"` (there is no ESLint configuration in `package.json`).
 
 ---
 
-## 4. Environment Configuration (`.env.example` & `vite.config.ts`)
+## 4. Environment Variables & `vite.config.ts`
 
-The repository includes `.env.example` and `vite.config.ts` template bindings from Google AI Studio:
+MarkFlow builds and runs as a purely client-side static application with **zero required `.env` variables**.
 
-```ini
-GEMINI_API_KEY="MY_GEMINI_API_KEY"
-APP_URL="MY_APP_URL"
-```
-
-- `vite.config.ts` loads `.env` via Vite's `loadEnv(mode, '.', '')` and passes `process.env.GEMINI_API_KEY` into `define` (as well as `DISABLE_HMR` support for hosted dev environments).
-- **Important:** MarkFlow's application code under `src/` **does not reference `GEMINI_API_KEY`, `APP_URL`, or any external API**. MarkFlow builds cleanly into a completely static client-side bundle without setting any environment variables.
+- **Variables genuinely used by the application:** None. The codebase under `src/` does not read any `VITE_*` or server-side environment variables, and no `.env` file is required to build, test, or deploy.
+- **Development-only settings (`DISABLE_HMR`):** `vite.config.ts` reads `process.env.DISABLE_HMR` in `server.hmr` (`process.env.DISABLE_HMR !== 'true'`) and `server.watch` (`process.env.DISABLE_HMR === 'true' ? null : {}`) so hosted Google AI Studio development environments can disable Hot Module Replacement and file watching.
+- **Former template variables removed:** Obsolete AI Studio template placeholders (`GEMINI_API_KEY` and `APP_URL` in `.env.example`) were unused by `vite.config.ts` and MarkFlow's runtime, so `.env.example` has been removed. `vite.config.ts` does not call `loadEnv()` or inject API keys into the bundle.
 
 ---
 
@@ -102,13 +98,12 @@ Live URL: **[https://ssajarif.github.io/MarkFlow/](https://ssajarif.github.io/Ma
 ```text
 MarkFlow/
 ├── .github/workflows/deploy.yml   # GitHub Pages CI/CD workflow
-├── .env.example                   # Template env vars (unused by MarkFlow client runtime)
 ├── docs/                          # Project documentation (+ existing RELIABILITY_PLAN.md)
 ├── index.html                     # HTML entry point & flicker-free theme bootstrap script
-├── metadata.json                  # Legacy AI Studio metadata (contains stale "ScriptEntry"/TTS text)
+├── metadata.json                  # App metadata (MarkFlow)
 ├── package.json                   # Scripts & dependencies (React 19, Vite 8, Vitest 5, xlsx)
 ├── tsconfig.json                  # TypeScript configuration
-├── vite.config.ts                 # Vite build config (base: './', Tailwind v4, React)
+├── vite.config.ts                 # Vite build config (base: './', Tailwind v4, React, DISABLE_HMR)
 └── src/
     ├── main.tsx                   # React root mount wrapped in ErrorBoundary
     ├── App.tsx                    # Central workspace, vault, undo/redo & export orchestration

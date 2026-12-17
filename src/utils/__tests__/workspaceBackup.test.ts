@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest';
 import { DecryptedWorkspacePayload } from '../../types';
 import { createDefaultColumn, createInitialSession } from '../seqAndSuffix';
 import { DEFAULT_ECHO_SETTINGS, DEFAULT_SECURITY_SETTINGS } from '../storage';
 import {
   buildWorkspaceBackupFile,
+  downloadWorkspaceBackup,
   parseAndValidateWorkspaceBackup,
   serializeWorkspaceBackup,
   WORKSPACE_BACKUP_FORMAT,
@@ -109,6 +111,52 @@ describe('workspaceBackup versioned format & validation', () => {
 
     expect(restored2.rows).toEqual(original.sessions[1].rows);
     expect(restored2.rows[0][2]).toBe('');
+  });
+
+  it('emits MarkFlow branding and filename prefix while preserving format identifier and version', () => {
+    const original = makeMultiSheetPayload();
+    const built = buildWorkspaceBackupFile(original);
+    expect(built.app).toBe('MarkFlow');
+    expect(built.format).toBe('marks-entry-workspace-backup');
+    expect(built.version).toBe(1);
+
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-url');
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    try {
+      const filename = downloadWorkspaceBackup(original);
+      expect(filename).toMatch(/^markflow-workspace-\d{4}-\d{2}-\d{2}_\d{4}\.marks-backup\.json$/);
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+      anchorClickSpy.mockRestore();
+    }
+  });
+
+  it('restores previously exported legacy Marks Entry backups seamlessly', () => {
+    const original = makeMultiSheetPayload();
+    const legacyBackupJson = JSON.stringify({
+      format: WORKSPACE_BACKUP_FORMAT,
+      version: WORKSPACE_BACKUP_VERSION,
+      exportedAt: '2026-01-15T10:30:00.000Z',
+      app: 'Marks Entry',
+      workspace: original,
+    });
+
+    const parsed = parseAndValidateWorkspaceBackup(legacyBackupJson);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.summary.version).toBe(1);
+    expect(parsed.summary.sheetCount).toBe(2);
+    expect(parsed.summary.totalEnteredCells).toBe(9);
+    expect(parsed.payload.activeId).toBe(original.activeId);
+    expect(parsed.payload.sessions[0].config.name).toBe('CS101 Midterm');
+    expect(parsed.payload.sessions[0].rows).toEqual(original.sessions[0].rows);
+    expect(parsed.payload.sessions[1].rows).toEqual(original.sessions[1].rows);
   });
 
   it('rejects malformed JSON cleanly', () => {

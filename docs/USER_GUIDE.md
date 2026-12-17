@@ -1,275 +1,187 @@
 # MarkFlow User Guide
 
-This guide walks teachers and examination staff through the full MarkFlow workflow—from opening a workspace and entering marks to double-checking scores, exporting files, and clearing confidential data on shared computers.
+This guide walks teachers and examination staff through the MarkFlow workflow—from starting a local encrypted workspace and entering marks on desktop or mobile to verifying scores with Echo Check, reviewing calculations in Full Sheet, and exporting finished files safely.
 
-> **Offline Design Note:** MarkFlow runs inside your web browser with no server uploads or accounts. Every automatic local save is encrypted with a password you choose.
+> **Offline Privacy Note:** MarkFlow runs inside your web browser with no server uploads or user accounts. Every automatic save to browser storage is encrypted locally with the password you choose.
 
 ---
 
 ## Table of Contents
 
-1. [Getting Started & Starting a Workspace](#1-getting-started--starting-a-workspace)
-2. [Understanding the Top Bar & Navigation](#2-understanding-the-top-bar--navigation)
-3. [Setting Up a Marksheet (`Setup`)](#3-setting-up-a-marksheet-setup)
-4. [Importing Existing Spreadsheets](#4-importing-existing-spreadsheets)
-5. [Fast Data Entry (`Fast Entry`)](#5-fast-data-entry-fast-entry)
-6. [Calculated Columns (`Sum`, `Best N`, `Weighted Sum`)](#6-calculated-columns-sum-best-n-weighted-sum)
-7. [Full Sheet Review & Multi-Sheet Management (`Full Sheet`)](#7-full-sheet-review--multi-sheet-management-full-sheet)
-8. [Echo Check Visual Verification (`Echo Check`)](#8-echo-check-visual-verification-echo-check)
-9. [Verification Checks & Warnings](#9-verification-checks--warnings)
-10. [Exporting & Finishing (`Export & Finish`)](#10-exporting--finishing-export--finish)
-11. [Workspace Passwords, Locking & JSON Backups](#11-workspace-passwords-locking--json-backups)
-12. [Using MarkFlow Safely on a Shared Computer](#12-using-markflow-safely-on-a-shared-computer)
-13. [Troubleshooting](#13-troubleshooting)
+1. [Getting Started](#1-getting-started)
+2. [Setting Up an Examination (`Setup`)](#2-setting-up-an-examination-setup)
+3. [Entering Marks (`Fast Entry` — Desktop)](#3-entering-marks-fast-entry--desktop)
+4. [Entering Marks on Mobile](#4-entering-marks-on-mobile)
+5. [Reviewing Entries with Echo Check (`Echo Check`)](#5-reviewing-entries-with-echo-check-echo-check)
+6. [Reviewing and Calculating Marks in Full Sheet (`Full Sheet`)](#6-reviewing-and-calculating-marks-in-full-sheet-full-sheet)
+7. [Importing Existing Marks](#7-importing-existing-marks)
+8. [Exporting and Finishing (`Export & Finish`)](#8-exporting-and-finishing-export--finish)
+9. [Top Bar, Passwords, Locking & JSON Backups](#9-top-bar-passwords-locking--json-backups)
+10. [Using MarkFlow Safely on a Shared Computer](#10-using-markflow-safely-on-a-shared-computer)
+11. [Troubleshooting](#11-troubleshooting)
 
 ---
 
-## 1. Getting Started & Starting a Workspace
+## 1. Getting Started
 
-When you first visit MarkFlow with no saved workspace in the browser, you see the **Welcome to MarkFlow** screen outlining the 5-step workflow:
+When you open MarkFlow without a saved workspace in the browser, you see the **Welcome to MarkFlow** screen introducing the 5-step workflow and your local storage options.
 
-1. **Set Up or Import**
-2. **Fast Entry**
-3. **Full Sheet Review**
-4. **Echo Check & Verification**
-5. **Export & Finish**
+![MarkFlow welcome screen showing the 5-step workflow and starting actions](./images/welcome.png)
 
-> **[Screenshot Placeholder — `docs/images/welcome-screen.png`]**
-> *Capture: Initial MarkFlow Welcome / Recovery screen showing "Create a new sheet", "Import a spreadsheet", and "Restore workspace backup".*
-
-From here you can choose:
-- **Create a new sheet** (or **New Workspace** if you dismissed the welcome guide): Prompts you to set a workspace password (minimum **5 characters**) and choose an inactivity auto-lock timer (default: **5 minutes**).
-- **Import a spreadsheet** (or **Import CSV / Excel**): Lets you preview a `.csv`, `.tsv`, `.xlsx`, or `.xls` file first, then set a password to open it in **Setup**.
-- **Restore workspace backup**: Restores a previously downloaded `.marks-backup.json` file after setting a new local encryption password.
-
-If a previously encrypted workspace is already saved in the browser, MarkFlow shows the **Protected Workspace** screen asking for your password before revealing any sheet names or scores.
+- **What you are looking at:** The initial welcome card summarizing the five stages (`Set Up or Import` → `Fast Entry` → `Full Sheet Review` → `Echo Check & Verification` → `Export & Finish`) alongside the local encryption notice and top-bar **Getting started** / **Theme** (`System` / `Light` / `Dark`) controls.
+- **Important controls:**
+  - **Create a new sheet** starts a fresh batch and prompts you to set a workspace password (minimum **5 characters**) and an inactivity auto-lock timer (default: **5 minutes**).
+  - **Import a spreadsheet** previews a `.csv`, `.tsv`, `.txt`, `.xlsx`, or `.xls` file before prompting you to set a workspace password.
+  - **Restore workspace backup** restores a previously downloaded `.marks-backup.json` file.
+  - **Skip introduction** hides the welcome overview for future visits (you can reopen it anytime from **Getting started** in the top bar).
+- **What to do next:** Click **Create a new sheet** (or **Import a spreadsheet** if you already have a roster) and choose a workspace password. If you return later to an unfinished session in the same browser, MarkFlow shows the **Protected Workspace** lock screen until you enter your password.
 
 ---
 
-## 2. Understanding the Top Bar & Navigation
+## 2. Setting Up an Examination (`Setup`)
 
-Once unlocked, the top bar organizes MarkFlow into three visually separated boxes:
+After unlocking or starting a sheet, **Setup** lets you name the examination batch and define each column's entry rules, validation bounds, and row headers.
 
-- **Brand & Save Status Box (`MarkFlow · Saved`):** Displays `Saving...`, `Saved`, or `Save failed`. Clicking **MarkFlow** returns you to **Fast Entry**.
-- **Mode Navigation Box:** Four evenly accessible tabs:
-  - **Setup** — Sheet configuration, presets, validation rules, and row headers.
-  - **Fast Entry** — High-speed single-row entry monitor (desktop keyboard or mobile keypad).
-  - **Echo Check** — Sequential visual verification replay.
-  - **Full Sheet** — Spreadsheet-style multi-row table, search filter, and sheet switcher.
-- **Toolbar Box:**
-  - **Undo / Redo** (`Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y`)
-  - **Shortcuts (`?`)** *(visible on larger screens)*, **Password & Auto-Lock Settings** (shield icon), **Lock** (`Ctrl+Shift+L`), **Getting started** guide
-  - **Theme selector:** `System` / `Light` / `Dark` (`Ctrl+L`)
-  - **CSV quick download** (`Ctrl+D`) with a dropdown menu containing `.csv`, `.xlsx`, `.xls`, **Backup Workspace (.json)**, and **Restore Workspace... (.json)**
-  - **Export & Finish:** Opens the finalization modal to verify, download files, and erase local browser data.
+![MarkFlow Sheet Setup screen showing batch name, presets, and column rules](./images/setup.png)
 
-> **[Screenshot Placeholder — `docs/images/topbar-layout.png`]**
-> *Capture: Unlocked TopBar in desktop view (`1280×800`) and mobile view (`390×844`) illustrating Identity, Navigation tabs, and Toolbar containers.*
+- **What you are looking at:** The **Sheet Setup** view displaying the three top-bar containers above the setup form: quick presets, **Exam / Batch Name**, **Number of Columns**, and the **Column Headers & Entry Rules** cards.
+- **Important controls:**
+  - **Presets (`ID + Score`, `ID + Q1–Q4`, `Last-Digits ID`) & `Import CSV / Excel`:** Apply common marksheet layouts in one click (with confirmation if replacing populated columns) or import an existing spreadsheet.
+  - **Input Mode (`Standard`, `Sequential`, `Last Digits`, `Calculated`):**
+    - **Standard:** Manual entry for marks or text, with optional `Min Value`, `Max Value`, `Whole numbers`, `Block Enter if invalid`, **Allowed Text Keywords** (e.g., `Abs` or `Absent`), keypad shortcut toggles, and **Numeric value for calculations** (e.g., mapping `Abs → 0`).
+    - **Sequential:** Auto-fills serial IDs using `Prefix`, `Start Number`, `Step`, and `Min Digits (Pad)`.
+    - **Last Digits:** Keeps a `Fixed Prefix` (such as `2401`) so you only type the trailing digits during Fast Entry.
+    - **Calculated:** Computes live `Sum`, `Best N`, or `Weighted Sum` values from selected source columns.
+  - **Identifier & Required flags:** Check **Student ID / Identifier column** to enable duplicate ID checks, and **Required** to flag missing cells on populated rows.
+  - **Row Headers & Entry Preferences** *(below the column cards)*: Configure initial row count (`1–2000`), `Auto Numbered` (`SL No. 1, 2...`) vs `Custom Row Headers List`, and whether row headers are included in exports.
+- **What to do next:** Confirm your column headers and rules, then click **Start Fast Entry** (or **Apply & Resume Entry**) to begin recording marks.
 
 ---
 
-## 3. Setting Up a Marksheet (`Setup`)
+## 3. Entering Marks (`Fast Entry` — Desktop)
 
-Before entering scores, review or configure your sheet in **Setup**:
+**Fast Entry** displays one row at a time in large tabular-monospace cards so you can read physical mark sheets and type rapidly without losing your place.
 
-1. **Exam / Batch Name:** Used as the sheet title and the base filename for exports (default: `Exam Script Batch`, or `PHY201 Midterm Scripts` placeholder).
-2. **Quick Presets:**
-   - **Preset: ID + Score** — `Student ID` (Last Digits mode, prefix `2106`, last `3` digits) + `Score` (`0–100`, `Absent`, `Cancelled`, `Expelled`).
-   - **Preset: ID + Q1–Q4** — `Script SL` (Sequential from `2106001`) + `Q1`, `Q2`, `Q3`, `Q4`.
-   - **Preset: Last-Digits ID** — `Script ID` (Last Digits mode, prefix `2106`, last `3` digits) + `Marks`.
-   > If switching presets will remove or change columns containing entered data, MarkFlow asks you to confirm and summarizes which columns are preserved or dropped.
-3. **Number of Columns & Reordering:** Use **− / +** or type a column count, or use each column card's **Up**, **Down**, and **Delete** buttons. Removing non-empty columns or changing modes on populated columns triggers a safety confirmation.
-4. **Column Modes:**
-   - **Standard:** Manual entry for marks, IDs, or text.
-   - **Sequential:** Automatically fills values across rows using `Prefix` + padded number (`Start Number`, `Step`, `Min Digits (Pad)`), with a live preview (e.g., `2106001, 2106002, 2106003...`).
-   - **Last Digits (`suffix`):** Repeats a `Fixed Prefix` (e.g., `20260`) on every row so you only type the last `N` digits (`1–10`). Supports `Zero-pad to N digits` and `Auto-advance after N digits typed` (digits shift left as you type so typing `42` yields `...042` if zero-padded to 3 digits). Allowed keywords override the prefix cleanly.
-   - **Calculated:** Automatically computes totals from other columns (see [Section 6](#6-calculated-columns-sum-best-n-weighted-sum)).
-5. **Column Verification & Validation Options** *(for non-calculated columns)*:
-   - **Student ID / Identifier column:** Enables duplicate ID detection across rows (auto-enabled for columns whose names suggest ID/Roll/Reg/Script unless changed).
-   - **Required (flag missing values):** Flags blank cells in populated rows during verification.
-   - **Enable input validation:**
-     - Optional `Min Value` and `Max Value` (decimals allowed)
-     - `Whole numbers` (`integerOnly`)
-     - `Block Enter if invalid` (keeps focus in the cell until valid when checked)
-     - **Allowed Text Keywords:** Comma-separated non-numeric exceptions (one-click button adds `Absent, Cancelled, Expelled`).
-     - **Show on Fast Entry keypad:** Select which allowed keywords appear as 1-tap buttons above the mobile keypad.
-     - **Numeric value for calculations:** Map non-numeric keywords (e.g., `Absent → 0`) if a calculated column references this column.
-6. **Row Headers & Entry Preferences:**
-   - **Initial Number of Rows** (`1–2000`; rows can also be added anytime during entry).
-   - **Row Header Style:** **Auto Numbered** (custom prefix like `SL No.` → `SL No. 1, SL No. 2...`) or **Custom Row Headers List** (paste one header per line, such as `2106001 - Alice`).
-   - **Include row headers as first column in CSV / Excel exports:** Checked or unchecked per sheet.
-   - **Re-populate sequential columns from start number:** Available when editing an existing sequential sheet (with overwrite confirmation if values exist).
-7. Click **Start Fast Entry** (or **Apply & Open Entry**).
+![MarkFlow Fast Entry on desktop showing Entry columns checkboxes, active row cards, and calculated Total](./images/fast-entry-desktop.png)
 
-> **[Screenshot Placeholder — `docs/images/setup-view.png`]**
-> *Capture: Setup screen showing Exam / Batch Name, Presets, Column Headers & Entry Rules cards, and Row Headers section.*
+- **What you are looking at:** The active student row (`SL No. 5`), showing the **Entry columns** selection box at the top, editable entry cards for `Student ID` (Last Digits prefix `2401` + `005`), `Part A`, `Part B`, and the highlighted active `Lab` cell, a read-only `Total` (`Calc · Sum`) card, and row/cell navigation buttons along the bottom.
+- **Important controls:**
+  - **Entry columns checkboxes:** Check or uncheck columns to control which fields receive cursor focus (`Enter` / `Tab`). Unchecked columns (including `Sequential` columns by default) stay visible as read-only context and are skipped automatically; `Calculated` columns are always skipped.
+  - **Keyboard flow:** Press **`Enter`** or **`Tab`** to advance to the next selected cell (pressing `Enter` on the last row automatically adds a new row). Use **`Shift + Enter`** / **`Shift + Tab`** or **`Backspace`** on an empty cell to move back, **`↑` / `↓`** to switch rows in the same column, **`Ctrl + G`** (`Cmd + G` on Mac) / **Go to Row...** to jump to a specific row, and **Latest** to jump to the final row.
+- **What to do next:** Enter scores row by row. When you finish entering marks—or want to inspect your entries—switch to **Echo Check** or **Full Sheet** in the top navigation bar.
 
 ---
 
-## 4. Importing Existing Spreadsheets
+## 4. Entering Marks on Mobile
 
-Click **Import CSV / Excel** (from Welcome, Setup, or Full Sheet) to load `.csv`, `.tsv`, `.txt`, `.xlsx`, or `.xls` files (up to `10 MB`).
+On screens narrower than `768px`, **Fast Entry** keeps the single-row entry cards at the top and anchors a compact onscreen numeric keypad at the bottom (`<= 50dvh`) so tapping numbers never triggers jarring mobile soft-keyboard jumps.
 
-- Choose which worksheet to import (for multi-sheet Excel workbooks).
-- Confirm or override the **Header row** (`No header row` or `Row 1–10`).
-- Review any warnings (e.g., duplicate headers, missing headers, formula cached values, merged cells, or truncated columns beyond 32).
-- Choose **New sheet** or **Replace current** (requires confirmation if replacing a populated sheet).
-- Click **Import N Entries** or **Headers Only / Template Only**.
+![MarkFlow Fast Entry on mobile showing row cards, Abs keyword button, and compact numeric keypad](./images/fast-entry-mobile.png)
 
-See the [Import & Export Guide](./IMPORT_EXPORT.md) for complete format and edge-case rules.
-
----
-
-## 5. Fast Data Entry (`Fast Entry`)
-
-**Fast Entry** displays one row at a time in large, tabular-monospace typography so your eyes stay locked on the script in front of you.
-
-> **[Screenshot Placeholder — `docs/images/fast-entry-desktop.png`]**
-> *Capture: Desktop Fast Entry monitor showing the Column Selection panel, active row card (`Enter`, `Tab`, `Prev Row`, `Next Row`), validation range badge, and bottom shortcut hints.*
-
-### Choosing Which Columns to Enter
-The **Fast Entry columns** checkbox bar at the top lets you choose which non-calculated columns receive keyboard/keypad focus:
-- Sequential columns default to **unchecked** (`skipSequentialInEntry`), while manual/last-digits columns start **checked**.
-- Unchecked columns stay visible as dimmed read-only previews for context, and cursor advancement (`Enter` / `Tab` / auto-advance) skips straight over them.
-- Calculated columns are always read-only and skipped automatically during entry.
-
-### Desktop Entry Workflow
-- Type a value and press **`Enter`** or **`Tab`** to advance to the next selected column (or the first selected column of the next row; pressing `Enter` on the last row automatically adds a new row).
-- Press **`Shift + Enter`** or **`Shift + Tab`** to step backward.
-- Press **`Backspace`** on an empty cell to jump directly back to the previous cell.
-- Use **`↑` / `↓`** for the previous/next row in the same column, or **`Ctrl + G`** (`Cmd + G` on Mac) / **Go to Row...** to jump to a row number. Click **Latest** to jump to the final existing row.
-
-### Mobile Entry Keypad
-On screens narrower than `768px`, Fast Entry provides a sticky onscreen keypad at the bottom:
-
-> **[Screenshot Placeholder — `docs/images/fast-entry-mobile-keypad.png`]**
-> *Capture: Mobile Fast Entry view (`390×844`) showing the compact 4-column numeric keypad (`<= 50dvh`), row navigation bar (`Prev`, `Next`, `Latest`, `Row`), optional keyword shortcut row, and Settings gear menu.*
-
-- **Row Navigation Row:** `Prev`, `Next`, `Latest`, and `+ Row`.
-- **Optional Keyword Shortcut Row:** Displays 1-tap buttons for keywords enabled in Setup (buttons disabled if the active cell's column does not allow that keyword).
-- **Compact 4-Column Numeric Key Area (`<= 50dvh`):**
-  - Digits `0–9`, `Backspace`, `Clear` (clears current cell), `.` (decimal point, disabled in Last Digits mode), and a 2-row tall **Enter** button.
-  - **Gear Icon (`⚙`) Menu** (bottom-left): Switch between:
-    - **Custom Numpad** (onscreen number pad — avoids phone soft-keyboard jumping)
-    - **ABC** (opens device alphabetic keyboard)
-    - **123** (opens device numeric keyboard)
-    - **Minimize keypad** (collapses to a compact **Show Keypad** pill at the bottom-right so you can view the entire card, especially on short landscape screens).
+- **What you are looking at:** The mobile **Fast Entry** screen (`390×844`) displaying `SL No. 5`, `Entry columns` selection chips above the row cards, the active `Lab` cell (`26`), the `Abs` allowed-keyword button, row navigation buttons, and the compact 4-column numeric keypad.
+- **Important controls:**
+  - **Row toolbar (`↑ Prev`, `↓ Next`, `↓ Latest`, `+ Row`):** Move between rows or append a new row with one thumb tap.
+  - **Keyword row (`Abs`):** Displays 1-tap buttons for keywords enabled in **Setup** for keypad entry. Buttons are disabled if the active cell's column does not allow that keyword.
+  - **Numeric keypad (`0–9`, `.`, `Backspace`, `Clear`, `Enter`):** Enters digits cleanly into the focused cell; the 2-row **Enter** button advances to the next selected cell.
+  - **Gear icon (`⚙`) menu (bottom-left):** Switch between **Custom Numpad**, device **`ABC`** keyboard, device **`123`** keyboard, or **Minimize keypad** (collapses to a **Show Keypad** pill—helpful on short landscape screens).
+- **What to do next:** Tap **Enter** after each score to step through students, or tap **Echo Check** at the top when ready to verify entries.
 
 ---
 
-## 6. Calculated Columns (`Sum`, `Best N`, `Weighted Sum`)
+## 5. Reviewing Entries with Echo Check (`Echo Check`)
 
-Calculated columns update live across **Fast Entry**, **Echo Check**, **Full Sheet**, and exports whenever source scores change.
+**Echo Check** steps through entered values one cell at a time at a steady visual rhythm so you can verify numbers against physical scripts without scanning a dense spreadsheet grid.
 
-### Supported Operations
-1. **Sum of selected columns:** Adds all non-blank numeric values across chosen source columns.
-2. **Best N of selected columns:** Sorts non-blank numeric values from highest to lowest and sums the top `N` values.
-3. **Weighted sum:** Multiplies each selected source column's value by its configured weight (default `1`) and sums the results.
+> **Visual Verification Only:** Echo Check is strictly visual—it does **not** use text-to-speech or audio playback.
 
-### Important Calculation Behavior
-- **Blank cells are skipped** (ignored, not treated as `0`). If all selected sources are blank on a row, the calculated cell remains blank.
-- **Keyword mapping:** Non-numeric text like `Absent` raises a calculation error (`Unmapped keyword "..."`) **unless** you assign it a numeric value (e.g., `0`) under the source column's validation settings.
-- **Decimal precision:** Choose `Auto (clean decimals)` (up to 6 significant decimal digits with floating-point noise trimmed) or fixed `0`, `1`, `2`, or `3` decimal places.
-- **Circular dependency protection:** MarkFlow prevents circular references (`A -> B -> A`).
-- **Quick Editing from Full Sheet:** Click **Edit/Insert Calculated Column** above the Full Sheet table to add or adjust a calculated column without leaving the sheet grid.
+![MarkFlow Echo Check Sequence showing column selection, timing sliders, highlighted cell card, and playback controls](./images/echo-check.png)
 
----
-
-## 7. Full Sheet Review & Multi-Sheet Management (`Full Sheet`)
-
-**Full Sheet** gives you a spreadsheet-style overview of the active batch:
-
-- **Search / Filter:** Type in `Filter rows or IDs...` to filter rows by row header or any cell content.
-- **Inline Editing:** Edit any non-calculated cell directly in the grid (all edits support Undo/Redo). Calculated cells show a `Calc` badge and are read-only.
-- **Jump Back to Fast Entry:** Click any row number (`1`, `2`, `3`...) or select a cell and click **Edit Row N in Fast Entry**.
-- **Append Row:** Adds a new row at the bottom.
-- **Multi-Sheet Workspace:** Use the batch dropdown to switch between saved sheets, click **New Sheet** to create another sheet in the same encrypted workspace, or delete an extra sheet (when more than one exists).
-- **Direct Table Exports & Backups:** Export `CSV`, `XLSX`, `XLS`, or click **Backup Workspace** / **Restore Backup**.
-
-> **[Screenshot Placeholder — `docs/images/full-sheet-view.png`]**
-> *Capture: Full Sheet grid view showing Verification Summary banner, search filter, multi-sheet switcher, Edit/Insert Calculated Column button, and spreadsheet table.*
+- **What you are looking at:** The **Echo Check Sequence** screen showing the **Echo Check columns** checkboxes (`5 of 5 selected`), **Display Duration (Speed)** and **Pause Between Items** sliders, **Jump to Row**, the large highlighted value card (`Part A: 26`, `#2 / 25`), the row context strip underneath, and the playback footer.
+- **Important controls:**
+  - **Echo Check columns:** Choose which columns participate in playback (`Standard`, `Last Digits`, and `Calculated` columns start checked; `Sequential` columns start unchecked). Unchecked columns are skipped during playback and duplicate-ID notices.
+  - **Timing sliders:** Set **Display Duration** (`0.3s–4.0s`) and **Pause Between Items** (`0.0s–3.0s`—displays a brief `—` gap so repeated identical scores are easy to distinguish).
+  - **Playback & quick correction:** Click **Start Echo Check** (or press **`Space`**) to play/pause, **`←` / `→`** (**Prev** / **Next**) or **Restart** to step manually, **Jump to Row** to start from any row, **Prev invalid / Next invalid** (when issues exist) to inspect flagged cells, or press **`E`** / click **Fix Value (E)** to edit a cell inline without leaving Echo Check.
+- **What to do next:** Switch to **Full Sheet** for a complete table overview, calculations check, and diagnostics summary.
 
 ---
 
-## 8. Echo Check Visual Verification (`Echo Check`)
+## 6. Reviewing and Calculating Marks in Full Sheet (`Full Sheet`)
 
-**Echo Check** helps you visually verify entered values one cell at a time against physical answer scripts or mark sheets—without eyestrain from scanning dense spreadsheet rows.
+**Full Sheet** provides a spreadsheet-style table of every row, live verification diagnostics, calculated columns, and multi-sheet workspace controls.
 
-> **Important Note (No Audio / No Speech):** Echo Check is **strictly visual**. It does **not** include text-to-speech, audio read-aloud, or spoken column abbreviations.
+![MarkFlow Full Sheet view showing Verification Summary, filter box, Edit/Insert Calculated Column button, and marks table](./images/full-sheet.png)
 
-> **[Screenshot Placeholder — `docs/images/echo-check-view.png`]**
-> *Capture: Echo Check Sequence view showing column selection checkboxes, Display Duration / Pause sliders, large active value card, row context strip underneath, and playback footer.*
-
-### How to Run Echo Check
-1. Open the **Echo Check** tab (`Ctrl+E`).
-2. Under **Echo Check columns**, check the columns you want to review. All column modes (`Standard`, `Last Digits`, `Sequential`, and `Calculated`) appear here—`Standard`, `Last Digits`, and `Calculated` columns start **checked**, while `Sequential` columns start **unchecked**. Unchecked columns are skipped during playback and duplicate-ID summary counts.
-3. Adjust timing sliders:
-   - **Display Duration (Speed):** `0.3s` to `4.0s` (default `1.2s`).
-   - **Pause Between Items:** `0.0s` to `3.0s` (default `0.2s`) — briefly displays `—` between consecutive cells so identical back-to-back scores (e.g., `18` followed by `18`) are easy to notice.
-4. Optional: Enter a row number in **Jump to Row** and click **Go**, or click **Prev invalid / Next invalid** in the header if errors exist.
-5. Click **Start Echo Check** (or press **`Space`**).
-6. Use **`←` / `→`** (or **Prev / Next**) to step manually, **Restart** to return to item `#1`, or press **`E`** (or click **Fix Value (E)** / click the displayed number) to pause and edit a mistaken entry inline.
+- **What you are looking at:** The **Full Sheet** view for `CS201 Midterm Examination`, showing the sheet selector and workspace actions (`New Sheet`, `Import CSV / Excel`, `Backup Workspace`, `Restore Backup`), the **Verification Summary** banner (`1 incomplete row`), the **Filter rows or IDs...** box, the **Edit/Insert Calculated Column** button, and the complete marks grid including the read-only `Total` (`Calc`) column.
+- **Important controls:**
+  - **Verification Summary & issue jumpers:** Continuously flags `Invalid values`, `Calc errors`, `Duplicate IDs` (trimmed, case-insensitive, preserving leading zeros), `Missing required values`, and `Incomplete rows`, with buttons like **Next Incomplete Row (1)** and **Per-column completion** to locate them immediately.
+  - **Calculated columns (`Edit/Insert Calculated Column`):** Supports **Sum**, **Best N**, and **Weighted Sum** across non-calculated or upstream calculated columns (circular dependencies are blocked). Blank source cells are ignored unless all sources are blank; unmapped text keywords raise a clear calculation error until mapped numerically in **Setup**.
+  - **Inline editing & navigation:** Edit any non-calculated cell directly in the grid (Undo/Redo applies cleanly), click any row number (`1`, `2`, `3`...) to jump back to that row in **Fast Entry**, or click **+ Append Row**.
+  - **Multi-sheet switcher:** Switch between sheets in the same encrypted workspace or create/delete sheets.
+- **What to do next:** Resolve any flagged warnings if needed, or click **Export & Finish** in the top bar (or **CSV** / **XLSX** / **XLS** directly) to download your marksheet.
 
 ---
 
-## 9. Verification Checks & Warnings
+## 7. Importing Existing Marks
 
-MarkFlow continuously checks populated rows (up to the last row with entered non-sequential data) for:
+Use **Import CSV / Excel** (from Welcome, **Setup**, or **Full Sheet**) to load existing rosters or mark sheets from `.csv`, `.tsv`, `.txt`, `.xlsx`, or `.xls` files (up to `10 MB` and `32` imported columns) offline in your browser.
 
-- **Invalid values:** Out-of-range numbers, decimals in whole-number columns, or unrecognized text not listed in Allowed Keywords.
-- **Calculation errors:** Unmapped keywords in calculated source cells, circular formulas, or corrupted calculation sources.
-- **Duplicate IDs:** Checks columns marked as `Student ID / Identifier column` (trimmed, case-insensitive, while **preserving leading zeros** so `0042` and `42` are treated as distinct IDs).
-- **Missing required values:** Blank cells in columns marked `Required`.
-- **Incomplete rows:** Populated rows with at least one blank non-calculated cell.
+![MarkFlow Import CSV / TSV / Excel modal showing file summary, header row selector, and data preview](./images/import.png)
 
-In **Full Sheet**, the **Verification Summary** banner provides **Next Invalid**, **Next Calc Error**, **Next Duplicate**, **Next Missing Required**, and **Next Incomplete Row** buttons, plus an expandable **Per-column completion** breakdown.
-
----
-
-## 10. Exporting & Finishing (`Export & Finish`)
-
-You can download copies at any time via the Top Bar **CSV** menu (`Ctrl+D`) or inside **Full Sheet**. If verification issues exist, MarkFlow alerts you with options to **Review in Full Sheet** / **Jump to First Issue** or **Export Anyway**.
-
-When your examination entry session is complete, click **Export & Finish** in the Top Bar:
-
-> **[Screenshot Placeholder — `docs/images/export-finish-modal.png`]**
-> *Capture: Export & Finish (`DoneModal`) dialog showing pre-export verification status, per-sheet CSV/XLSX buttons, Download All Sheets (.xlsx), and the local data erasure confirmation.*
-
-1. **Step 1 — Export Your Files:**
-   - Review the **Pre-export verification summary** (expandable if any sheet has warnings).
-   - For multi-sheet workspaces, click **Download All Sheets (.xlsx)** or export individual sheets as **CSV** or **XLSX**. Each sheet tracks whether its latest revision has been exported (`Exported` vs `Not yet exported`).
-2. **Step 2 — Clear Local Browser Data:**
-   - Confirm that you have saved and checked your downloaded files (`I have saved my exported files and verified them`) and click **Clear All Local Data & Finish** to erase both encrypted vault slots, the vault pointer, and any legacy storage keys from the browser.
-   - If not all sheets have been exported yet, MarkFlow warns you and requires an explicit confirmation before erasing without exporting.
+- **What you are looking at:** The **Import CSV / TSV / Excel File** dialog previewing `cs201_midterm_roster.csv`, displaying the detected worksheet, column/row counts, **Header row** selector (`Row 1 (first row) · Suggested`), destination toggle (`New sheet` vs `Replace current`), and the 5-row data preview table.
+- **Important controls:**
+  - **Worksheet selector** *(for multi-sheet Excel workbooks)* and **Change file** to pick a different workbook or sheet.
+  - **Header row selector:** Confirm the auto-detected header row or override (`No header row` or `Row 1–10`).
+  - **New sheet / Replace current:** Defaults to `New sheet` when your active sheet already contains entries; choosing `Replace current` requires an explicit overwrite confirmation checkbox.
+  - **Headers Only (0 Entries) / Import N Entries:** Imports only the column structure or imports headers plus all data rows.
+- **What to do next:** Click **Import N Entries** (or **Headers Only**). MarkFlow opens the imported sheet in **Setup** so you can verify column modes, validation bounds, and ID flags before entering or checking marks. See the [Import & Export Guide](./IMPORT_EXPORT.md) for formula-cache, leading-zero, and delimiter details.
 
 ---
 
-## 11. Workspace Passwords, Locking & JSON Backups
+## 8. Exporting and Finishing (`Export & Finish`)
 
-- **Lock Immediately:** Click **Lock** in the Top Bar or press **`Ctrl+Shift+L`** (`Cmd+Shift+L`). Any pending save flushes first, in-memory sheets and key material are cleared, and MarkFlow returns to the neutral **Protected Workspace** lock screen.
-- **Auto-Lock Timer:** Click the shield icon (**Password & Auto-Lock Settings**) in the Top Bar to change your inactivity timeout (`2`, `5`, `10`, `15 minutes`, or `Off`) or **Change password**.
-- **Password Rules:** Minimum **5 characters**. There is **no password reset or recovery backdoor**.
-- **Full Workspace Backup (`.marks-backup.json`):** Use **CSV dropdown → Backup Workspace** (or **Backup Workspace** in Full Sheet) to save all sheets, settings, and row headers in one portable JSON file.
-  - **Security Warning:** `.marks-backup.json` backup files are **NOT password-encrypted**—they are readable JSON files. Store and transfer them securely.
+When your session is ready, click **Export & Finish** in the top bar to verify all sheets, download final files, and optionally erase local browser storage.
+
+![MarkFlow Export & Finish modal showing pre-export verification, completed XLSX export status, and Step 2 cleanup confirmation](./images/export-finish.png)
+
+- **What you are looking at:** The **Export Examination Sheets** dialog after completing an `.xlsx` download (`Exported (up to date)`), showing the **Pre-export verification** summary at the top, **Step 1** single-sheet (`CSV` / `XLSX`) and combined (**Download All Sheets (.xlsx)**) export buttons, and **Step 2** local cleanup confirmation.
+- **Important controls:**
+  - **Pre-export verification:** Shows workspace status (`All clear`, `incomplete row`, or `items need attention`), with **Jump to First Issue** and **View verification details** when warnings exist.
+  - **Step 1 · Export Examination Sheets:** Download **All Sheets (.xlsx)** or per-sheet **CSV** / **XLSX**. MarkFlow tracks each sheet's revision (`Exported (up to date)`, `Modified since last export`, or `Not yet exported`).
+  - **Step 2 · Optional Local Cleanup:** Once all sheets are exported at their latest revision, check **I confirm that my exported files have been saved** to enable **Erase Local Workspace** (or use **Erase without exporting...** if you intentionally want to discard without saving).
+- **What to do next:** Verify that your downloaded `.xlsx` or `.csv` files open cleanly in Excel/LibreOffice. If you are working on a shared computer, confirm Step 2 and click **Erase Local Workspace** before closing the browser.
 
 ---
 
-## 12. Using MarkFlow Safely on a Shared Computer
+## 9. Top Bar, Passwords, Locking & JSON Backups
 
-If you enter examination marks on a shared department, lab, or office computer:
+Once unlocked, the top bar organizes MarkFlow into three containers:
+- **Brand & Save Status (`MarkFlow · Saved`):** Shows `Saving...`, `Saved`, or `Save failed`. Clicking **MarkFlow** returns to **Fast Entry**.
+- **Mode Navigation:** Four equal tabs — **Setup**, **Fast Entry**, **Echo Check**, and **Full Sheet**.
+- **Workspace Toolbar:** **Undo / Redo** (`Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y`), **Shortcuts** (`?`), **Password & Auto-Lock Settings** (shield icon), **Lock** (`Ctrl+Shift+L`), **Getting started**, **Theme** (`System` / `Light` / `Dark`, `Ctrl+L`), **CSV** (`Ctrl+D`) + export/backup menu, and **Export & Finish**.
+
+### Passwords, Locking & Portable Backups
+- **Lock Immediately:** Click **Lock** or press **`Ctrl+Shift+L`** (`Cmd+Shift+L`). Pending encrypted saves flush first, in-memory sheets and key material clear, and MarkFlow returns to the lock screen.
+- **Auto-Lock Timer & Password Change:** Click the shield icon in the top bar to adjust the inactivity timeout (`2`, `5`, `10`, `15 minutes`, or `Off`) or change your password. Passwords require at least **5 characters** and **cannot be recovered if forgotten**.
+- **Full Workspace Backup (`.marks-backup.json`):** Use **CSV dropdown → Backup Workspace** (or **Backup Workspace** in **Full Sheet**) to export all sheets, settings, and row headers into one portable JSON file.
+  - **Security Warning:** `.marks-backup.json` files are **unencrypted plaintext JSON** so they can be restored across devices or if a password is forgotten. Keep them private.
+
+---
+
+## 10. Using MarkFlow Safely on a Shared Computer
+
 1. Always set a strong, unique workspace password when creating or importing a workspace.
-2. Keep the **5-minute** (or **2-minute**) Auto-Lock enabled if you may step away from the desk.
+2. Keep the **5-minute** (or **2-minute**) Auto-Lock enabled if you might step away from the desk.
 3. Press **`Ctrl+Shift+L`** (or click **Lock**) before walking away temporarily.
-4. When finished, always use **Export & Finish** → **Clear All Local Data & Finish** so encrypted recovery copies do not remain on the shared machine.
-5. Remember to also remove or move downloaded `.csv`, `.xlsx`, `.xls`, and `.marks-backup.json` files off the shared Downloads folder (e.g., to your USB drive or secure institutional drive) and empty the Recycle Bin / Trash if needed.
+4. When finished, use **Export & Finish** → verify your downloaded spreadsheets → check confirmation → **Erase Local Workspace** so no encrypted recovery copies remain in browser storage.
+5. Move or delete downloaded `.csv`, `.xlsx`, `.xls`, and `.marks-backup.json` files from the shared computer's `Downloads` folder when you leave.
 
 ---
 
-## 13. Troubleshooting
+## 11. Troubleshooting
 
-- **Forgot workspace password:** Passwords cannot be recovered or reset. Unless you saved an unencrypted `.marks-backup.json` backup or previously exported `.csv`/`.xlsx` files, your only option on the lock screen is **Discard previous workspace** (which permanently deletes local encrypted data).
-- **"Saved Workspace Unreadable" (`corrupted`) error:** Browser storage was partially damaged or modified outside MarkFlow. Restore from a `.marks-backup.json` file using **Restore Workspace Backup (.json)**, or click **Discard Damaged Data & Start Fresh**.
-- **Save failed / localStorage quota warning:** Browser storage for the site may be full or blocked (e.g., strict private browsing or exceeded ~5–10 MB `localStorage` quota). Immediately use **Download Full Backup (.json)** or **Export Active CSV** shown in the red error banner so you do not lose unsaved marks.
-- **Spreadsheet opens garbled numbers / lost leading zeros in Excel:** Re-export as `.xlsx` (where MarkFlow marks `0`-prefixed IDs and `12+` digit IDs as text) or import the UTF-8 `.csv` via Excel's **Data → From Text/CSV** (`65001: Unicode (UTF-8)`) wizard.
-- **Mobile keypad covers screen in landscape:** Open the **⚙ Gear** menu on the bottom-left of the keypad and choose **Minimize keypad** (you can restore it anytime via **Show Keypad**).
-- **Web Crypto error on an HTTP URL:** Browser encryption (`crypto.subtle`) requires `https://` or `http://localhost`. Use the official HTTPS URL (`https://ssajarif.github.io/MarkFlow/`) or `localhost`.
+- **Forgot workspace password:** Passwords cannot be reset. Unless you saved a `.marks-backup.json` backup or exported `.csv`/`.xlsx` files earlier, click **Discard previous workspace** on the lock screen to clear browser storage and start over.
+- **"Saved Workspace Unreadable" (`corrupted`) error:** Browser storage was damaged outside MarkFlow. Restore from a `.marks-backup.json` file or click **Discard Damaged Data & Start Fresh**.
+- **Save failed / storage quota warning:** Browser storage for the site may be full or blocked. Immediately use **Download Full Backup (.json)** or **Export Active CSV** from the error banner so no entered marks are lost.
+- **Excel strips leading zeros or expands long roll numbers:** Re-export as **`.xlsx`** (MarkFlow writes `0`-prefixed and `12+` digit IDs as Excel text cells) or import the UTF-8 `.csv` via Excel's **Data → From Text/CSV** (`65001: Unicode (UTF-8)`) wizard.
+- **Mobile keypad covers the screen in landscape:** Open the bottom-left **⚙ Gear** menu on the keypad and choose **Minimize keypad** (tap **Show Keypad** anytime to bring it back).
+- **Web Crypto error on an HTTP URL:** Browser encryption requires `https://` or `http://localhost`. Use [https://ssajarif.github.io/MarkFlow/](https://ssajarif.github.io/MarkFlow/) or `localhost`.

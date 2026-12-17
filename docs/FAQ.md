@@ -11,7 +11,7 @@ After every change, MarkFlow queues a **300 ms** debounced encrypted save into t
 ---
 
 ### 3. Does Echo Check read marks aloud using text-to-speech?
-**No.** Echo Check is **strictly visual**. It steps through selected cells on screen at your chosen Display Duration (`0.3s–4.0s`) and Pause Between Items (`0.0s–3.0s`) so you can compare entered values visually against paper scripts. There is no Web Speech API, audio synthesis, or spoken abbreviation playback in the current application. *(Note: `metadata.json` in the repository still contains a legacy template description mentioning text-to-speech, which does not reflect the implemented app.)*
+**No.** Echo Check is **strictly visual**. It steps through selected cells on screen at your chosen Display Duration (`0.3s–4.0s`) and Pause Between Items (`0.0s–3.0s`) so you can compare entered values visually against paper scripts. There is no Web Speech API, audio synthesis, or spoken abbreviation playback in the current application.
 
 ---
 

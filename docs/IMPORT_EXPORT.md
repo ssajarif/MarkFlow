@@ -52,8 +52,7 @@ You can import files from the **Welcome / Recovery** screen, **Setup** (`Import 
 
 ### Import Preview & Confirmation Workflow
 
-> **[Screenshot Placeholder — `docs/images/import-modal.png`]**
-> *Capture: Import CSV / TSV / Excel modal showing worksheet selector, Header Row dropdown, warnings list, 5-row data preview, and "Import N Entries" / "Headers Only" buttons.*
+![MarkFlow Import CSV / TSV / Excel modal showing file summary, header selector, and 5-row data preview](./images/import.png)
 
 1. **Worksheet Selector:** Appears when an Excel workbook has more than one non-empty sheet (completely empty sheets are skipped and reported).
 2. **Header Row Auto-Detection & Override:** MarkFlow inspects Row 1 (`suggestedHasHeader`):

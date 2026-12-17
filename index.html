@@ -18,6 +18,7 @@
     <script>
       (function () {
         try {
+          // Matches THEME_KEY in src/utils/storage.ts (historical key retained for user preference compatibility)
           var saved = localStorage.getItem('scriptentry_theme');
           var prefersDark =
             window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;

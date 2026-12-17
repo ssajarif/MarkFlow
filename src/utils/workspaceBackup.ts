@@ -8,6 +8,7 @@ import { cloneCalculation } from './calculations';
 import { VaultCorruptedError } from './crypto';
 import { sanitizeWorkspacePayload } from './storage';
 
+// Historical format identifier intentionally preserved so all prior Marks Entry backups remain restorable.
 export const WORKSPACE_BACKUP_FORMAT = 'marks-entry-workspace-backup' as const;
 export const WORKSPACE_BACKUP_VERSION = 1 as const;
 export const MAX_BACKUP_FILE_BYTES = 25 * 1024 * 1024; // 25 MB safety cap
@@ -16,7 +17,7 @@ export interface WorkspaceBackupFileV1 {
   format: typeof WORKSPACE_BACKUP_FORMAT;
   version: typeof WORKSPACE_BACKUP_VERSION;
   exportedAt: string;
-  app: 'Marks Entry';
+  app: 'MarkFlow' | 'Marks Entry';
   workspace: DecryptedWorkspacePayload;
 }
 
@@ -128,7 +129,7 @@ export function buildWorkspaceBackupFile(
     format: WORKSPACE_BACKUP_FORMAT,
     version: WORKSPACE_BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
-    app: 'Marks Entry',
+    app: 'MarkFlow',
     workspace: {
       v: 1,
       activeId: payload.activeId,
@@ -148,7 +149,7 @@ function formatBackupFilename(date = new Date()): string {
   const stamp = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${pad(
     date.getHours()
   )}${pad(date.getMinutes())}`;
-  return `marks-entry-workspace-${stamp}.marks-backup.json`;
+  return `markflow-workspace-${stamp}.marks-backup.json`;
 }
 
 export function downloadWorkspaceBackup(payload: DecryptedWorkspacePayload): string {
@@ -180,7 +181,7 @@ export function parseAndValidateWorkspaceBackup(
     return {
       ok: false,
       error:
-        'The selected file is not valid JSON. Choose a Marks Entry workspace backup (.marks-backup.json or .json).',
+        'The selected file is not valid JSON. Choose a MarkFlow workspace backup (.marks-backup.json or .json).',
     };
   }
 
@@ -196,7 +197,7 @@ export function parseAndValidateWorkspaceBackup(
     return {
       ok: false,
       error:
-        'Unrecognized backup file format. Only Marks Entry workspace backup files can be restored here (for spreadsheets, use Import CSV / Excel).',
+        'Unrecognized backup file format. Only MarkFlow workspace backup files can be restored here (for spreadsheets, use Import CSV / Excel).',
     };
   }
 
