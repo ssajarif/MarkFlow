@@ -55,8 +55,10 @@ import {
 import {
   appendSessionRow,
   applyConfigToSession,
+  ColumnSelectionOverrides,
   createInitialSession,
   FastEntrySelectionOverrides,
+  reconcileEchoCheckSelectionOverrides,
   reconcileFastEntrySelectionOverrides,
   recordExportedRevisions,
   resetSessionEnteredData,
@@ -158,6 +160,9 @@ export default function App() {
   const [historyMap, setHistoryMap] = useState<WorkspaceHistoryMap>({});
   const [fastEntrySelections, setFastEntrySelections] = useState<
     Record<string, FastEntrySelectionOverrides>
+  >({});
+  const [echoCheckSelections, setEchoCheckSelections] = useState<
+    Record<string, ColumnSelectionOverrides>
   >({});
   const [keypadMinimized, setKeypadMinimized] = useState(false);
 
@@ -406,6 +411,7 @@ export default function App() {
     setSessions([]);
     setActiveId('');
     setFastEntrySelections({});
+    setEchoCheckSelections({});
     setKeypadMinimized(false);
     setEchoSettings({ ...DEFAULT_ECHO_SETTINGS });
     setExportedRevisions({});
@@ -618,6 +624,7 @@ export default function App() {
       setSessions(payload.sessions);
       setActiveId(restoredActive.config.id);
       setFastEntrySelections({});
+      setEchoCheckSelections({});
       setKeypadMinimized(false);
       setEchoSettings(payload.echoSettings);
       setSecuritySettings(payload.securitySettings);
@@ -668,6 +675,7 @@ export default function App() {
     setSessions([]);
     setActiveId('');
     setFastEntrySelections({});
+    setEchoCheckSelections({});
     setKeypadMinimized(false);
     setUnlockError(null);
     setCorruptedReason(undefined);
@@ -992,6 +1000,14 @@ export default function App() {
           [sheetId]: reconcileFastEntrySelectionOverrides(nextConfig.columns, existing),
         };
       });
+      setEchoCheckSelections((prev) => {
+        const existing = prev[sheetId];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          [sheetId]: reconcileEchoCheckSelectionOverrides(nextConfig.columns, existing),
+        };
+      });
       if (navigateToEntry) {
         setMode('entry');
       }
@@ -1108,6 +1124,7 @@ export default function App() {
     setSessions([]);
     setActiveId('');
     setFastEntrySelections({});
+    setEchoCheckSelections({});
     setKeypadMinimized(false);
     setEchoSettings({ ...DEFAULT_ECHO_SETTINGS });
     setSecuritySettings({ ...DEFAULT_SECURITY_SETTINGS });
@@ -1350,6 +1367,7 @@ export default function App() {
         setSessions(restoredPayload.sessions);
         setActiveId(restoredActive.config.id);
         setFastEntrySelections({});
+        setEchoCheckSelections({});
         setKeypadMinimized(false);
         setEchoSettings(restoredPayload.echoSettings);
         setSecuritySettings(restoredPayload.securitySettings);
@@ -1696,6 +1714,14 @@ export default function App() {
               settings={echoSettings}
               onUpdateSettings={setEchoSettings}
               onUpdateCell={handleUpdateCell}
+              selectionOverrides={echoCheckSelections[activeSession.config.id] ?? {}}
+              onChangeSelectionOverrides={(next) => {
+                const sid = activeSession.config.id;
+                setEchoCheckSelections((prev) => ({
+                  ...prev,
+                  [sid]: next,
+                }));
+              }}
             />
           )}
 

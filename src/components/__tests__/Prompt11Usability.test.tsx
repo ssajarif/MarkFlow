@@ -139,6 +139,49 @@ describe('Prompt 11: Header Containers, Native ABC Keyboard, Stable Keywords, Mi
       'Export & Finish'
     );
     expect(within(toolbar).getByRole('button', { name: /^CSV$/i })).toBeInTheDocument();
+    const guideBtn = within(toolbar).getByRole('button', { name: /Getting started/i });
+    const guideWrapper = guideBtn.parentElement!;
+    expect(guideWrapper.className).toContain('shrink-0');
+    expect(guideWrapper.className).not.toContain('min-w-0');
+  });
+
+  it('keeps pre-unlock TopBar compact on desktop without stretching Identity or collapsing Getting started under Theme controls', () => {
+    const session = createInitialSession();
+    render(
+      <TopBar
+        mode="setup"
+        onChangeMode={vi.fn()}
+        theme="light"
+        onChangeTheme={vi.fn()}
+        onOpenGettingStarted={vi.fn()}
+        onOpenShortcuts={vi.fn()}
+        onOpenDone={vi.fn()}
+        onOpenSecurity={vi.fn()}
+        onLockWorkspace={vi.fn()}
+        onExportCSV={vi.fn()}
+        onExportExcel={vi.fn()}
+        onBackupWorkspace={vi.fn()}
+        onTriggerRestoreBackup={vi.fn()}
+        session={session}
+        vaultStatus="none"
+        saveStatus="idle"
+        saveError={null}
+      />
+    );
+
+    const header = document.querySelector('header')!;
+    const identity = header.querySelector('[data-topbar-section="identity"]') as HTMLElement;
+    const toolbar = header.querySelector('[data-topbar-section="toolbar"]') as HTMLElement;
+
+    expect(identity.className).toContain('sm:w-auto');
+    expect(identity.className).toContain('sm:shrink-0');
+    expect(toolbar.className).toContain('sm:w-auto');
+    expect(toolbar.className).toContain('sm:shrink-0');
+
+    const guideBtn = within(toolbar).getByRole('button', { name: /Getting started/i });
+    expect(guideBtn.parentElement?.className).toContain('shrink-0');
+    expect(guideBtn.parentElement?.className).not.toContain('min-w-0');
+    expect(within(toolbar).getByRole('group', { name: /Color theme/i }).className).toContain('shrink-0');
   });
 
   it('invokes native alphabetic keyboard on ABC tap without rendering a secondary keypad, and accepts typed text in standard and suffix cells', () => {

@@ -7,15 +7,26 @@ import {
   Play,
   RotateCcw,
 } from 'lucide-react';
-import { EchoSettings, SheetSession } from '../types';
-import { validateCellValue } from '../utils/seqAndSuffix';
+import { ColumnConfig, EchoSettings, SheetSession } from '../types';
+import {
+  ColumnSelectionOverrides,
+  getSelectedEchoCheckColumnIndices,
+  isColumnEligibleForEchoCheck,
+  isColumnSelectedForEchoCheck,
+  reconcileEchoCheckSelectionOverrides,
+  toggleEchoCheckColumnSelection,
+  validateCellValue,
+} from '../utils/seqAndSuffix';
 import { getCellIssueKey, verifySheetSession } from '../utils/verification';
+import { ColumnSelectionPanel } from './ColumnSelectionPanel';
 
 interface EchoCheckMonitorProps {
   session: SheetSession;
   settings: EchoSettings;
   onUpdateSettings: (next: EchoSettings) => void;
   onUpdateCell: (row: number, col: number, value: string) => void;
+  selectionOverrides?: ColumnSelectionOverrides;
+  onChangeSelectionOverrides?: (next: ColumnSelectionOverrides) => void;
 }
 
 interface EchoItem {
@@ -31,6 +42,8 @@ export function EchoCheckMonitor({
   settings,
   onUpdateSettings,
   onUpdateCell,
+  selectionOverrides,
+  onChangeSelectionOverrides,
 }: EchoCheckMonitorProps) {
   const { config, rows, rowHeaders } = session;
 
@@ -43,16 +56,58 @@ export function EchoCheckMonitor({
 
   const editInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Determine populated row range so trailing blank rows aren't replayed unnecessarily
+  const [localSelectionOverrides, setLocalSelectionOverrides] =
+    useState<ColumnSelectionOverrides>({});
+  const rawOverrides = selectionOverrides ?? localSelectionOverrides;
+  const reconciledOverrides = useMemo(
+    () => reconcileEchoCheckSelectionOverrides(config.columns, rawOverrides),
+    [config.columns, rawOverrides]
+  );
+
+  useEffect(() => {
+    if (selectionOverrides !== undefined) return;
+    if (JSON.stringify(reconciledOverrides) !== JSON.stringify(localSelectionOverrides)) {
+      setLocalSelectionOverrides(reconciledOverrides);
+    }
+  }, [selectionOverrides, reconciledOverrides, localSelectionOverrides]);
+
+  const setOverrides = (next: ColumnSelectionOverrides) => {
+    if (onChangeSelectionOverrides) {
+      onChangeSelectionOverrides(next);
+    } else {
+      setLocalSelectionOverrides(next);
+    }
+  };
+
+  const eligibleColumns = useMemo(
+    () =>
+      config.columns
+        .map((col, idx) => ({ col, idx }))
+        .filter(({ col }) => isColumnEligibleForEchoCheck(col)),
+    [config.columns]
+  );
+
+  const selectedCols = useMemo(
+    () => getSelectedEchoCheckColumnIndices(config, reconciledOverrides),
+    [config, reconciledOverrides]
+  );
+  const selectedColSet = useMemo(() => new Set(selectedCols), [selectedCols]);
+
+  const handleToggleColumnSelection = (_idx: number, col: ColumnConfig) => {
+    const next = toggleEchoCheckColumnSelection(reconciledOverrides, col);
+    setOverrides(next);
+    setIsPlaying(false);
+    setInPauseGap(false);
+    setEditing(false);
+  };
+
+  // Determine populated row range based on selected columns so skipped or trailing blank rows aren't replayed
   const populatedRowCount = useMemo(() => {
+    if (selectedCols.length === 0) return 0;
     let last = -1;
     for (let r = rows.length - 1; r >= 0; r--) {
       const hasEntered = rows[r].some((val, cIdx) => {
-        if (
-          !settings.includeSequential &&
-          config.skipSequentialInEntry &&
-          config.columns[cIdx]?.mode === 'sequential'
-        ) {
+        if (!selectedColSet.has(cIdx)) {
           return false;
         }
         return val.trim() !== '';
@@ -63,17 +118,18 @@ export function EchoCheckMonitor({
       }
     }
     return last >= 0 ? last + 1 : 0;
-  }, [rows, config.columns, config.skipSequentialInEntry, settings.includeSequential]);
+  }, [rows, selectedCols.length, selectedColSet]);
 
-  // Build flat sequence in the exact order cells were entered (row-by-row, editable col-by-col)
+  // Build flat sequence in exact row-by-row, selected-column order
   const items: EchoItem[] = useMemo(() => {
+    if (selectedCols.length === 0) return [];
     const list: EchoItem[] = [];
     for (let r = 0; r < populatedRowCount; r++) {
       const rowHeader = rowHeaders[r] ?? `SL No. ${r + 1}`;
       const rowData = rows[r] ?? [];
 
       config.columns.forEach((col, c) => {
-        if (!settings.includeSequential && config.skipSequentialInEntry && col.mode === 'sequential') {
+        if (!selectedColSet.has(c)) {
           return;
         }
         const val = rowData[c] ?? '';
@@ -87,7 +143,7 @@ export function EchoCheckMonitor({
       });
     }
     return list;
-  }, [populatedRowCount, rows, rowHeaders, config.columns, config.skipSequentialInEntry, settings.includeSequential]);
+  }, [populatedRowCount, rows, rowHeaders, config.columns, selectedCols.length, selectedColSet]);
 
   useEffect(() => {
     setCurrentIdx((i) => Math.min(i, Math.max(0, items.length - 1)));
@@ -132,9 +188,15 @@ export function EchoCheckMonitor({
     return out;
   }, [items, config.columns, verification.calculationErrorMap]);
 
-  const currentDuplicateMeta = currentItem
-    ? verification.duplicateCellMap[getCellIssueKey(currentItem.rowIdx, currentItem.colIdx)]
-    : undefined;
+  const selectedDuplicateGroups = useMemo(
+    () => verification.duplicateGroups.filter((g) => selectedColSet.has(g.colIndex)),
+    [verification.duplicateGroups, selectedColSet]
+  );
+
+  const currentDuplicateMeta =
+    currentItem && selectedColSet.has(currentItem.colIdx)
+      ? verification.duplicateCellMap[getCellIssueKey(currentItem.rowIdx, currentItem.colIdx)]
+      : undefined;
 
   // Reliable timer-driven visual echo check loop:
   // Phase 1 (inPauseGap = false): display current item for `settings.displayMs`.
@@ -318,12 +380,12 @@ export function EchoCheckMonitor({
                   </span>
                 </>
               )}
-              {verification.duplicateGroups.length > 0 && (
+              {selectedDuplicateGroups.length > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="font-medium text-amber-700 dark:text-amber-400 tabular-nums">
-                    {verification.duplicateGroups.length} duplicate ID
-                    {verification.duplicateGroups.length === 1 ? '' : 's'}
+                    {selectedDuplicateGroups.length} duplicate ID
+                    {selectedDuplicateGroups.length === 1 ? '' : 's'}
                   </span>
                 </>
               )}
@@ -332,22 +394,18 @@ export function EchoCheckMonitor({
               Step through entered cells at a steady pace with an optional blank pause gap to catch repeated scores, duplicate IDs, or calculation errors.
             </p>
           </div>
-
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={settings.includeSequential}
-              onChange={(e) => {
-                setIsPlaying(false);
-                setInPauseGap(false);
-                setCurrentIdx(0);
-                onUpdateSettings({ ...settings, includeSequential: e.target.checked });
-              }}
-              className="rounded border-[var(--border-strong)] text-blue-600 focus:ring-blue-600"
-            />
-            <span>Include auto-sequential columns</span>
-          </label>
         </div>
+
+        {/* Per-column Echo Check selection */}
+        <ColumnSelectionPanel
+          ariaLabel="Echo check column selection"
+          title="Echo Check columns"
+          emptyMessage="No columns selected for Echo Check. Please select at least one column before starting Echo Check."
+          eligibleColumns={eligibleColumns}
+          selectedCount={selectedCols.length}
+          isSelected={(col) => isColumnSelectedForEchoCheck(col, reconciledOverrides)}
+          onToggle={handleToggleColumnSelection}
+        />
 
         {/* Adjustable Speed & Pause Controls */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
@@ -570,9 +628,10 @@ export function EchoCheckMonitor({
             </div>
           </div>
 
-          {/* Context strip showing all columns of this row quietly underneath */}
+          {/* Context strip showing selected columns of this row quietly underneath */}
           <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
             {config.columns.map((col, cIdx) => {
+              if (!selectedColSet.has(cIdx)) return null;
               const active = cIdx === currentItem.colIdx && !inPauseGap;
               const cellVal = activeRowData[cIdx] ?? '';
               const cellCalcErr =
@@ -617,7 +676,9 @@ export function EchoCheckMonitor({
         </section>
       ) : (
         <div className="my-auto py-16 text-center text-[var(--text-muted)]">
-          No entered values yet. Enter scores in Fast Entry first, then run Echo Check.
+          {selectedCols.length === 0
+            ? 'Select at least one column above before starting Echo Check.'
+            : 'No entered values yet. Enter scores in Fast Entry first, then run Echo Check.'}
         </div>
       )}
 

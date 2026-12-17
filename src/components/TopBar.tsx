@@ -115,10 +115,12 @@ export function TopBar({
             : 'sm:flex-row sm:items-center sm:justify-between sm:gap-3'
         }`}
       >
-        {/* Container 1: Identity / Brand Header (half width on sm+) */}
+        {/* Container 1: Identity / Brand Header (half width on sm+ when unlocked; compact pre-unlock) */}
         <div
           data-topbar-section="identity"
-          className="order-1 w-full min-w-0 flex items-center justify-between sm:justify-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 shadow-2xs"
+          className={`order-1 ${
+            isUnlocked ? 'w-full' : 'w-full sm:w-auto sm:shrink-0'
+          } min-w-0 flex items-center justify-between sm:justify-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 shadow-2xs`}
         >
           {isUnlocked ? (
             <button
@@ -189,7 +191,7 @@ export function TopBar({
           role="toolbar"
           aria-label="Workspace actions"
           className={`order-3 flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-start gap-x-1.5 sm:gap-x-2 gap-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 sm:px-3 py-1.5 shadow-2xs min-w-0 ${
-            isUnlocked ? 'w-full sm:col-span-2' : 'w-full sm:w-auto'
+            isUnlocked ? 'w-full sm:col-span-2' : 'w-full sm:w-auto sm:shrink-0'
           }`}
         >
           {isUnlocked && onUndo && onRedo && (
@@ -222,7 +224,7 @@ export function TopBar({
           )}
 
           {/* Security, Lock & Guide group */}
-          <div className="order-1 flex items-center gap-0.5 sm:gap-1 min-w-0">
+          <div className="order-1 flex items-center gap-0.5 sm:gap-1 shrink-0">
             {isUnlocked && (
               <>
                 <button

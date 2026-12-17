@@ -822,42 +822,49 @@ export interface FastEntryColumnSelectionOverride {
 }
 
 export type FastEntrySelectionOverrides = Record<string, FastEntryColumnSelectionOverride>;
+export type ColumnSelectionOverride = FastEntryColumnSelectionOverride;
+export type ColumnSelectionOverrides = FastEntrySelectionOverrides;
 
-export function isColumnEligibleForFastEntry(col: ColumnConfig): boolean {
-  return col.mode !== 'calculated';
+export function isColumnEligibleForSelection(
+  col: ColumnConfig,
+  includeCalculated = false
+): boolean {
+  return includeCalculated ? true : col.mode !== 'calculated';
 }
 
-export function getDefaultColumnSelectionForFastEntry(col: ColumnConfig): boolean {
+export function getDefaultColumnSelection(col: ColumnConfig): boolean {
   return col.mode !== 'sequential';
 }
 
-export function isColumnSelectedForFastEntry(
+export function isColumnSelected(
   col: ColumnConfig,
-  overrides: FastEntrySelectionOverrides = {}
+  overrides: ColumnSelectionOverrides = {},
+  includeCalculated = false
 ): boolean {
-  if (!isColumnEligibleForFastEntry(col)) return false;
+  if (!isColumnEligibleForSelection(col, includeCalculated)) return false;
   const override = overrides[col.id];
   if (!override) {
-    return getDefaultColumnSelectionForFastEntry(col);
+    return getDefaultColumnSelection(col);
   }
   return override.selected;
 }
 
-export function reconcileFastEntrySelectionOverrides(
+export function reconcileColumnSelectionOverrides(
   columns: ColumnConfig[],
-  prev: FastEntrySelectionOverrides
-): FastEntrySelectionOverrides {
+  prev: ColumnSelectionOverrides,
+  includeCalculated = false
+): ColumnSelectionOverrides {
   const byId = new Map(columns.map((c) => [c.id, c]));
-  const next: FastEntrySelectionOverrides = {};
+  const next: ColumnSelectionOverrides = {};
   for (const [colId, override] of Object.entries(prev)) {
     const col = byId.get(colId);
-    if (!col || !isColumnEligibleForFastEntry(col)) continue;
+    if (!col || !isColumnEligibleForSelection(col, includeCalculated)) continue;
     // Preserve explicit overrides; if column switched FROM sequential without opting in, drop stale sequential state
     if (override.modeWhenSet === 'sequential' && col.mode !== 'sequential' && !override.selected) {
       continue;
     }
     // If column returned to the current mode's natural default after switching modes, drop redundant entry
-    if (override.selected === getDefaultColumnSelectionForFastEntry(col) && override.modeWhenSet === col.mode) {
+    if (override.selected === getDefaultColumnSelection(col) && override.modeWhenSet === col.mode) {
       continue;
     }
     next[colId] = override;
@@ -865,14 +872,15 @@ export function reconcileFastEntrySelectionOverrides(
   return next;
 }
 
-export function toggleFastEntryColumnSelection(
-  prev: FastEntrySelectionOverrides,
-  col: ColumnConfig
-): FastEntrySelectionOverrides {
-  if (!isColumnEligibleForFastEntry(col)) return prev;
-  const currentlySelected = isColumnSelectedForFastEntry(col, prev);
+export function toggleColumnSelection(
+  prev: ColumnSelectionOverrides,
+  col: ColumnConfig,
+  includeCalculated = false
+): ColumnSelectionOverrides {
+  if (!isColumnEligibleForSelection(col, includeCalculated)) return prev;
+  const currentlySelected = isColumnSelected(col, prev, includeCalculated);
   const nextSelected = !currentlySelected;
-  const defaultSelected = getDefaultColumnSelectionForFastEntry(col);
+  const defaultSelected = getDefaultColumnSelection(col);
   const next = { ...prev };
   if (nextSelected === defaultSelected) {
     delete next[col.id];
@@ -885,17 +893,90 @@ export function toggleFastEntryColumnSelection(
   return next;
 }
 
-export function getSelectedFastEntryColumnIndices(
+export function getSelectedColumnIndices(
   config: SheetConfig,
-  overrides: FastEntrySelectionOverrides = {}
+  overrides: ColumnSelectionOverrides = {},
+  includeCalculated = false
 ): number[] {
   const indices: number[] = [];
   config.columns.forEach((col, idx) => {
-    if (isColumnSelectedForFastEntry(col, overrides)) {
+    if (isColumnSelected(col, overrides, includeCalculated)) {
       indices.push(idx);
     }
   });
   return indices;
+}
+
+export function isColumnEligibleForFastEntry(col: ColumnConfig): boolean {
+  return isColumnEligibleForSelection(col, false);
+}
+
+export function getDefaultColumnSelectionForFastEntry(col: ColumnConfig): boolean {
+  return getDefaultColumnSelection(col);
+}
+
+export function isColumnSelectedForFastEntry(
+  col: ColumnConfig,
+  overrides: FastEntrySelectionOverrides = {}
+): boolean {
+  return isColumnSelected(col, overrides, false);
+}
+
+export function reconcileFastEntrySelectionOverrides(
+  columns: ColumnConfig[],
+  prev: FastEntrySelectionOverrides
+): FastEntrySelectionOverrides {
+  return reconcileColumnSelectionOverrides(columns, prev, false);
+}
+
+export function toggleFastEntryColumnSelection(
+  prev: FastEntrySelectionOverrides,
+  col: ColumnConfig
+): FastEntrySelectionOverrides {
+  return toggleColumnSelection(prev, col, false);
+}
+
+export function getSelectedFastEntryColumnIndices(
+  config: SheetConfig,
+  overrides: FastEntrySelectionOverrides = {}
+): number[] {
+  return getSelectedColumnIndices(config, overrides, false);
+}
+
+export function isColumnEligibleForEchoCheck(col: ColumnConfig): boolean {
+  return isColumnEligibleForSelection(col, true);
+}
+
+export function getDefaultColumnSelectionForEchoCheck(col: ColumnConfig): boolean {
+  return getDefaultColumnSelection(col);
+}
+
+export function isColumnSelectedForEchoCheck(
+  col: ColumnConfig,
+  overrides: ColumnSelectionOverrides = {}
+): boolean {
+  return isColumnSelected(col, overrides, true);
+}
+
+export function reconcileEchoCheckSelectionOverrides(
+  columns: ColumnConfig[],
+  prev: ColumnSelectionOverrides
+): ColumnSelectionOverrides {
+  return reconcileColumnSelectionOverrides(columns, prev, true);
+}
+
+export function toggleEchoCheckColumnSelection(
+  prev: ColumnSelectionOverrides,
+  col: ColumnConfig
+): ColumnSelectionOverrides {
+  return toggleColumnSelection(prev, col, true);
+}
+
+export function getSelectedEchoCheckColumnIndices(
+  config: SheetConfig,
+  overrides: ColumnSelectionOverrides = {}
+): number[] {
+  return getSelectedColumnIndices(config, overrides, true);
 }
 
 export type MobileKeyboardMode = 'custom' | 'native_text' | 'native_numeric';
