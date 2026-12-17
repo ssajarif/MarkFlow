@@ -898,6 +898,57 @@ export function getSelectedFastEntryColumnIndices(
   return indices;
 }
 
+export type MobileKeyboardMode = 'custom' | 'native_text' | 'native_numeric';
+
+/**
+ * Resolves the HTML inputMode for a Fast Entry cell given viewport and keyboard mode.
+ * - Custom numpad suppresses OS keyboard ('none').
+ * - ABC activates native alphabetic keyboard ('text').
+ * - 123 activates native numeric ('numeric' for IDs/integers, 'decimal' for fractional values).
+ */
+export function getMobileCellInputMode(
+  col: ColumnConfig | undefined,
+  isMobile: boolean,
+  keyboardMode: MobileKeyboardMode
+): 'none' | 'text' | 'numeric' | 'decimal' {
+  if (!isMobile) return 'text';
+  if (keyboardMode === 'custom') return 'none';
+  if (keyboardMode === 'native_text') return 'text';
+  if (!col) return 'decimal';
+  if (
+    col.mode === 'suffix' ||
+    col.mode === 'sequential' ||
+    (col.validation?.enabled && col.validation.integerOnly)
+  ) {
+    return 'numeric';
+  }
+  return 'decimal';
+}
+
+/**
+ * Builds the deduplicated shared custom keypad keyword list across all non-calculated
+ * columns in a sheet, preserving configured spelling/capitalization and removing
+ * exact duplicates while ignoring validation keywords not enabled as custom buttons.
+ */
+export function getUniqueSheetKeypadKeywords(columns: readonly ColumnConfig[]): string[] {
+  const out: string[] = [];
+  const seenExact = new Set<string>();
+  for (const col of columns) {
+    if (col.mode === 'calculated' || !col.validation?.enabled) continue;
+    const colKeywords = reconcileKeypadKeywords(
+      col.validation.allowedKeywords,
+      col.validation.keypadKeywords
+    );
+    for (const kw of colKeywords) {
+      if (!seenExact.has(kw)) {
+        seenExact.add(kw);
+        out.push(kw);
+      }
+    }
+  }
+  return out;
+}
+
 export function createInitialSession(): SheetSession {
   const config: SheetConfig = {
     id: makeId(),

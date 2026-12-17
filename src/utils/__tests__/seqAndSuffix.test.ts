@@ -10,6 +10,8 @@ import {
   extractSuffixPart,
   formatSuffixDisplay,
   generateSequentialValue,
+  getMobileCellInputMode,
+  getUniqueSheetKeypadKeywords,
   isSheetExportCurrent,
   moveColumnInList,
   planPresetApplication,
@@ -299,5 +301,97 @@ describe('seqAndSuffix utilities', () => {
     );
     expect(applied.config.columns[1].validation?.keypadKeywords).toEqual(['Cancelled']);
     expect(applied.rows[0][1]).toBe('Absent'); // existing cell data remains intact
+  });
+
+  it('resolves mobile inputMode for custom, ABC (native_text), and 123 (native_numeric) across column types', () => {
+    const suffixCol = createDefaultColumn(0, { mode: 'suffix' });
+    const intCol = createDefaultColumn(1, {
+      mode: 'standard',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '50',
+        integerOnly: true,
+        blockInvalidAdvance: true,
+      },
+    });
+    const decCol = createDefaultColumn(2, {
+      mode: 'standard',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '50',
+        integerOnly: false,
+        blockInvalidAdvance: true,
+      },
+    });
+
+    // Desktop always uses 'text'
+    expect(getMobileCellInputMode(suffixCol, false, 'custom')).toBe('text');
+    // Custom mobile numpad uses 'none'
+    expect(getMobileCellInputMode(suffixCol, true, 'custom')).toBe('none');
+    expect(getMobileCellInputMode(decCol, true, 'custom')).toBe('none');
+    // ABC activates native alphabetic keyboard ('text')
+    expect(getMobileCellInputMode(suffixCol, true, 'native_text')).toBe('text');
+    expect(getMobileCellInputMode(decCol, true, 'native_text')).toBe('text');
+    // 123 activates 'numeric' for IDs/integers and 'decimal' when decimals are allowed
+    expect(getMobileCellInputMode(suffixCol, true, 'native_numeric')).toBe('numeric');
+    expect(getMobileCellInputMode(intCol, true, 'native_numeric')).toBe('numeric');
+    expect(getMobileCellInputMode(decCol, true, 'native_numeric')).toBe('decimal');
+  });
+
+  it('deduplicates shared keypad keywords by exact value across columns and excludes unconfigured allowed keywords', () => {
+    const partA = createDefaultColumn(0, {
+      header: 'Part A',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '50',
+        integerOnly: true,
+        blockInvalidAdvance: true,
+        allowedKeywords: ['Abs', 'Pre'],
+        keypadKeywords: ['Abs'],
+      },
+    });
+    const partB = createDefaultColumn(1, {
+      header: 'Part B',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '50',
+        integerOnly: true,
+        blockInvalidAdvance: true,
+        allowedKeywords: ['Abs', 'Ex'],
+        keypadKeywords: ['Abs', 'Ex'],
+      },
+    });
+    const partC = createDefaultColumn(2, {
+      header: 'Part C',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '50',
+        integerOnly: true,
+        blockInvalidAdvance: true,
+        allowedKeywords: ['NA'],
+        keypadKeywords: ['NA'],
+      },
+    });
+    const calcCol = createDefaultColumn(3, {
+      header: 'Total',
+      mode: 'calculated',
+      validation: {
+        enabled: true,
+        min: '',
+        max: '',
+        integerOnly: false,
+        blockInvalidAdvance: false,
+        allowedKeywords: ['IgnoredCalc'],
+        keypadKeywords: ['IgnoredCalc'],
+      },
+    });
+
+    // 'Pre' is NOT enabled as a custom keypad button, 'Abs' appears only once, and calculated columns are ignored
+    expect(getUniqueSheetKeypadKeywords([partA, partB, partC, calcCol])).toEqual(['Abs', 'Ex', 'NA']);
   });
 });

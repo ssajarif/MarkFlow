@@ -83,3 +83,22 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Compact mobile Fast Entry numeric key area capped at <= 50% of dynamic viewport height */
+.fast-entry-numpad-area {
+  max-height: 50dvh;
+}
+
+.fast-entry-numpad-key {
+  min-height: clamp(40px, 5.8dvh, 46px);
+}
+
+@media (max-height: 500px) {
+  .fast-entry-numpad-grid {
+    gap: 0.25rem;
+  }
+
+  .fast-entry-numpad-key {
+    min-height: clamp(30px, 8dvh, 36px);
+  }
+}

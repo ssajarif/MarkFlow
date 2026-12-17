@@ -5,13 +5,14 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  ChevronDown,
+  Check,
   ChevronUp,
   CornerDownLeft,
   Delete,
   Eye,
   Keyboard,
   Plus,
+  Settings,
 } from 'lucide-react';
 import { ColumnConfig, SheetSession } from '../types';
 import {
@@ -20,10 +21,13 @@ import {
   extractSuffixPart,
   FastEntrySelectionOverrides,
   formatSuffixDisplay,
+  getMobileCellInputMode,
   getSelectedFastEntryColumnIndices,
+  getUniqueSheetKeypadKeywords,
   isAllowedKeyword,
   isColumnEligibleForFastEntry,
   isColumnSelectedForFastEntry,
+  MobileKeyboardMode,
   reconcileFastEntrySelectionOverrides,
   reconcileKeypadKeywords,
   toggleFastEntryColumnSelection,
@@ -113,6 +117,7 @@ export function FastEntryMonitor({
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const jumpInputRef = useRef<HTMLInputElement | null>(null);
+  const gearMenuRef = useRef<HTMLDivElement | null>(null);
   const suppressBlurCommitRef = useRef(false);
 
   const [jumpOpen, setJumpOpen] = useState(false);
@@ -122,7 +127,8 @@ export function FastEntryMonitor({
       ? window.matchMedia('(max-width: 767px)').matches
       : false
   );
-  const [useSystemKeyboard, setUseSystemKeyboard] = useState(false);
+  const [mobileKeyboardMode, setMobileKeyboardMode] = useState<MobileKeyboardMode>('custom');
+  const [gearOpen, setGearOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -132,6 +138,26 @@ export function FastEntryMonitor({
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
+
+  useEffect(() => {
+    if (!gearOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (gearMenuRef.current && !gearMenuRef.current.contains(e.target as Node)) {
+        setGearOpen(false);
+      }
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setGearOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [gearOpen]);
 
   // Keep raw typed digits for active suffix cell so digits shift left as newest enters LSB
   const activeColConfig = config.columns[activeCol];
@@ -180,8 +206,11 @@ export function FastEntryMonitor({
       } catch {
         // ignore selection errors on unsupported input types
       }
+      if (isMobile && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
     }
-  }, [activeRow, activeCol, jumpOpen, config.columns.length, selectedCols.length]);
+  }, [activeRow, activeCol, jumpOpen, config.columns.length, selectedCols.length, isMobile]);
 
   // Listen for Ctrl+G to jump to row
   useEffect(() => {
@@ -313,26 +342,11 @@ export function FastEntryMonitor({
     }
   }
 
-  // Stable union of keypad keywords across all non-calculated columns in the sheet
-  const sheetKeypadKeywords = useMemo(() => {
-    const out: string[] = [];
-    const seen = new Set<string>();
-    for (const col of config.columns) {
-      if (col.mode === 'calculated' || !col.validation?.enabled) continue;
-      const colKeywords = reconcileKeypadKeywords(
-        col.validation.allowedKeywords,
-        col.validation.keypadKeywords
-      );
-      for (const kw of colKeywords) {
-        const lower = kw.toLowerCase();
-        if (!seen.has(lower)) {
-          seen.add(lower);
-          out.push(kw);
-        }
-      }
-    }
-    return out;
-  }, [config.columns]);
+  // Deduplicated union of custom keypad keywords across all non-calculated columns in the sheet
+  const sheetKeypadKeywords = useMemo(
+    () => getUniqueSheetKeypadKeywords(config.columns),
+    [config.columns]
+  );
 
   const activeKeypadKeywords = useMemo(
     () =>
@@ -345,31 +359,27 @@ export function FastEntryMonitor({
     [activeColConfig]
   );
 
-  const activeKeywordByLower = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const kw of activeKeypadKeywords) {
-      map.set(kw.toLowerCase(), kw);
-    }
-    return map;
-  }, [activeKeypadKeywords]);
+  const activeExactKeywords = useMemo(
+    () => new Set(activeKeypadKeywords),
+    [activeKeypadKeywords]
+  );
 
   function handleInsertKeypadKeyword(kw: string) {
     const colCfg = config.columns[activeCol];
     if (!colCfg || colCfg.mode === 'calculated') return;
-    const canonicalKw = activeKeywordByLower.get(kw.toLowerCase());
-    if (!canonicalKw) return;
+    if (!activeExactKeywords.has(kw)) return;
 
     if (colCfg.mode === 'suffix') {
-      suffixRawRef.current = canonicalKw;
-      setSuffixRaw(canonicalKw);
+      suffixRawRef.current = kw;
+      setSuffixRaw(kw);
     }
-    onUpdateCell(activeRow, activeCol, canonicalKw);
+    onUpdateCell(activeRow, activeCol, kw);
     requestAnimationFrame(() => {
       const el = inputRefs.current[activeCol];
       if (el) {
         el.focus({ preventScroll: true });
         try {
-          el.setSelectionRange(canonicalKw.length, canonicalKw.length);
+          el.setSelectionRange(kw.length, kw.length);
         } catch {
           // ignore
         }
@@ -597,38 +607,62 @@ export function FastEntryMonitor({
     handleCellChange(activeCol, colCfg, currentVal.slice(0, -1));
   }
 
+  function handleNumpadClear() {
+    const colCfg = config.columns[activeCol];
+    if (!colCfg || colCfg.mode === 'calculated') return;
+    if (colCfg.mode === 'suffix') {
+      suffixRawRef.current = '';
+      setSuffixRaw('');
+    }
+    onUpdateCell(activeRow, activeCol, '');
+    requestAnimationFrame(() => {
+      const el = inputRefs.current[activeCol];
+      if (el && !el.readOnly) {
+        el.focus({ preventScroll: true });
+      }
+    });
+  }
+
   function handleNumpadEnter() {
     moveNext(activeCol);
   }
 
-  function handleToggleNativeKeyboard() {
-    const next = !useSystemKeyboard;
-    setUseSystemKeyboard(next);
-    if (next) {
-      const targetCol = selectedColSet.has(activeCol)
-        ? activeCol
-        : (selectedCols[0] ?? activeCol);
-      if (targetCol !== activeCol && selectedCols.length > 0) {
-        commitSuffixIfNeeded(activeCol);
-        onSetCursor(activeRow, targetCol);
+  function switchMobileKeyboardMode(nextMode: MobileKeyboardMode) {
+    setGearOpen(false);
+    setMobileKeyboardMode(nextMode);
+
+    const targetCol = selectedColSet.has(activeCol)
+      ? activeCol
+      : (selectedCols[0] ?? activeCol);
+    if (targetCol !== activeCol && selectedCols.length > 0) {
+      commitSuffixIfNeeded(activeCol);
+      onSetCursor(activeRow, targetCol);
+    }
+
+    const targetColCfg = config.columns[targetCol];
+    const targetInputMode = getMobileCellInputMode(targetColCfg, true, nextMode);
+    const el = inputRefs.current[targetCol];
+    if (!el || el.readOnly) return;
+
+    const selStart = el.selectionStart;
+    const selEnd = el.selectionEnd;
+
+    // Synchronously update inputMode inside the user tap so mobile browsers open the requested native keyboard immediately
+    el.inputMode = targetInputMode;
+    el.setAttribute('inputmode', targetInputMode);
+
+    if (nextMode !== 'custom') {
+      if (document.activeElement === el) {
+        suppressBlurCommitRef.current = true;
+        el.blur();
+        suppressBlurCommitRef.current = false;
       }
-      const el = inputRefs.current[targetCol];
-      if (el && !el.readOnly) {
-        // Synchronously switch inputMode to 'text' inside the user tap so mobile browsers open the native alphabetic keyboard immediately
-        el.inputMode = 'text';
-        el.setAttribute('inputmode', 'text');
-        if (document.activeElement === el) {
-          suppressBlurCommitRef.current = true;
-          el.blur();
-          suppressBlurCommitRef.current = false;
-        }
-        el.focus({ preventScroll: true });
-        const len = el.value.length;
-        try {
-          el.setSelectionRange(len, len);
-        } catch {
-          // ignore
-        }
+      el.focus({ preventScroll: true });
+      const fallbackLen = el.value.length;
+      try {
+        el.setSelectionRange(selStart ?? fallbackLen, selEnd ?? fallbackLen);
+      } catch {
+        // ignore selection errors on unsupported input types
       }
     }
   }
@@ -674,7 +708,7 @@ export function FastEntryMonitor({
     return 'text-xs sm:text-lg lg:text-xl';
   }
 
-  const mobileNumpadActive = isMobile && !useSystemKeyboard;
+  // Reserved space keeps final cell cards reachable above the compact sticky mobile keypad
 
   return (
     <main className="min-h-[calc(100dvh-9rem)] md:min-h-[calc(100dvh-4.25rem)] flex flex-col justify-between max-w-6xl mx-auto px-3 sm:px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:py-8 gap-3">
@@ -874,7 +908,7 @@ export function FastEntryMonitor({
                     onSetCursor(activeRow, colIdx);
                   }
                 }}
-                className={`group min-w-0 overflow-hidden rounded-2xl border p-3.5 sm:p-6 transition-colors ${
+                className={`group min-w-0 scroll-mb-60 md:scroll-mb-6 overflow-hidden rounded-2xl border p-3.5 sm:p-6 transition-colors ${
                   isCalculated ? 'cursor-default border-dashed' : 'cursor-text'
                 } ${
                   hasError
@@ -998,7 +1032,7 @@ export function FastEntryMonitor({
                         }}
                         data-cell-editor="true"
                         type="text"
-                        inputMode={mobileNumpadActive ? 'none' : 'text'}
+                        inputMode={getMobileCellInputMode(col, isMobile, mobileKeyboardMode)}
                         autoComplete="off"
                         spellCheck={false}
                         value={suffixDisplay}
@@ -1035,7 +1069,7 @@ export function FastEntryMonitor({
                     }}
                     data-cell-editor="true"
                     type="text"
-                    inputMode={mobileNumpadActive ? 'none' : 'text'}
+                    inputMode={getMobileCellInputMode(col, isMobile, mobileKeyboardMode)}
                     autoComplete="off"
                     spellCheck={false}
                     value={col.mode === 'suffix' ? suffixDisplay : rawVal}
@@ -1111,96 +1145,70 @@ export function FastEntryMonitor({
         </section>
       ) : (
         <section
-          className="md:hidden sticky bottom-0 z-20 -mx-1 px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] rounded-t-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-[0_-6px_24px_-8px_rgba(0,0,0,0.16)] space-y-2"
+          className="md:hidden sticky bottom-0 z-20 -mx-1 px-2.5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] rounded-t-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-[0_-6px_24px_-8px_rgba(0,0,0,0.16)] space-y-1.5"
           aria-label="Onscreen number pad"
         >
-          {/* Compact row controls + ABC toggle + Minimize button */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => moveRow(-1)}
-                disabled={activeRow === 0}
-                className="inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              >
-                <ArrowUp className="w-3.5 h-3.5" />
-                <span>Prev</span>
-              </button>
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => moveRow(1)}
-                disabled={activeRow >= rows.length - 1}
-                className="inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              >
-                <ArrowDown className="w-3.5 h-3.5" />
-                <span>Next</span>
-              </button>
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={jumpToLatestRow}
-                disabled={activeRow >= rows.length - 1 || selectedCols.length === 0}
-                aria-label="Jump to latest row"
-                title="Jump to last row"
-                className="inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              >
-                <ArrowDownToLine className="w-3.5 h-3.5" />
-                <span>Latest</span>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => onAddRow(true, selectedCols[0])}
-                disabled={selectedCols.length === 0}
-                className="inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Row</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleNativeKeyboard}
-                aria-pressed={useSystemKeyboard}
-                title="Switch between onscreen numeric pad and full device keyboard"
-                className={`inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                  useSystemKeyboard
-                    ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-secondary)]'
-                }`}
-              >
-                <Keyboard className="w-3.5 h-3.5" />
-                <span>{useSystemKeyboard ? 'Numpad' : 'ABC'}</span>
-              </button>
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => setKeypadMinimized(true)}
-                aria-label="Minimize keypad"
-                aria-expanded={true}
-                title="Minimize keypad"
-                className="inline-flex items-center gap-1 min-h-[40px] px-2 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              >
-                <ChevronDown className="w-3.5 h-3.5" />
-                <span className="sr-only sm:not-sr-only">Hide</span>
-              </button>
-            </div>
+          {/* Single horizontal row navigation toolbar: Prev, Next, Latest, +Row */}
+          <div
+            role="toolbar"
+            aria-label="Fast entry row navigation"
+            className="grid grid-cols-4 gap-1.5"
+          >
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => moveRow(-1)}
+              disabled={activeRow === 0}
+              className="min-w-0 inline-flex items-center justify-center gap-1 min-h-[38px] px-1.5 py-1 text-[11px] min-[360px]:text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              <ArrowUp className="w-3.5 h-3.5 shrink-0" />
+              <span>Prev</span>
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => moveRow(1)}
+              disabled={activeRow >= rows.length - 1}
+              className="min-w-0 inline-flex items-center justify-center gap-1 min-h-[38px] px-1.5 py-1 text-[11px] min-[360px]:text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              <ArrowDown className="w-3.5 h-3.5 shrink-0" />
+              <span>Next</span>
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={jumpToLatestRow}
+              disabled={activeRow >= rows.length - 1 || selectedCols.length === 0}
+              aria-label="Jump to latest row"
+              title="Jump to final existing row"
+              className="min-w-0 inline-flex items-center justify-center gap-1 min-h-[38px] px-1.5 py-1 text-[11px] min-[360px]:text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
+              <span>Latest</span>
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => onAddRow(true, selectedCols[0])}
+              disabled={selectedCols.length === 0}
+              aria-label="Add row"
+              title="Add a new row"
+              className="min-w-0 inline-flex items-center justify-center gap-1 min-h-[38px] px-1.5 py-1 text-[11px] min-[360px]:text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] disabled:opacity-40 whitespace-nowrap touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>Row</span>
+            </button>
           </div>
 
-          {/* Stable Custom Keyword Buttons (reserved fixed slot across all columns) */}
+          {/* Adaptive Full-Width Deduplicated Custom Keyword Row */}
           {sheetKeypadKeywords.length > 0 && (
             <div
-              className="flex flex-wrap items-center gap-1.5 pt-0.5"
+              className="flex flex-wrap items-stretch gap-1.5 w-full"
               aria-label="Onscreen keypad keyword shortcuts"
             >
               {sheetKeypadKeywords.map((kw) => {
-                const canonicalActiveKw = activeKeywordByLower.get(kw.toLowerCase());
                 const isSupported =
-                  Boolean(canonicalActiveKw) && activeColConfig?.mode !== 'calculated';
+                  activeExactKeywords.has(kw) && activeColConfig?.mode !== 'calculated';
                 return (
                   <button
                     key={kw}
@@ -1212,18 +1220,18 @@ export function FastEntryMonitor({
                       e.preventDefault();
                     }}
                     onClick={() => {
-                      if (isSupported && canonicalActiveKw) {
-                        handleInsertKeypadKeyword(canonicalActiveKw);
+                      if (isSupported) {
+                        handleInsertKeypadKeyword(kw);
                       }
                     }}
                     title={
                       isSupported
-                        ? `Insert ${canonicalActiveKw}`
+                        ? `Insert ${kw}`
                         : `${kw} is not configured for this column`
                     }
-                    className={`min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    className={`flex-1 min-w-[64px] min-h-[38px] px-2 py-1 text-xs font-semibold rounded-lg border transition-colors touch-manipulation truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                       isSupported
-                        ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.97]'
+                        ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.98]'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)] opacity-45 cursor-not-allowed'
                     }`}
                   >
@@ -1234,91 +1242,251 @@ export function FastEntryMonitor({
             </div>
           )}
 
-          {!useSystemKeyboard && (
-            <div className="grid grid-cols-4 grid-rows-4 gap-2 select-none touch-manipulation">
-              {['7', '8', '9'].map((digit) => (
+          {/* Numeric key area (strictly <= 50dvh including bottom control row) OR native keyboard status bar */}
+          <div
+            ref={gearMenuRef}
+            data-testid="mobile-numeric-key-area"
+            className="fast-entry-numpad-area relative"
+          >
+            {gearOpen && (
+              <div
+                role="menu"
+                aria-label="Keyboard options"
+                className="absolute bottom-full left-0 mb-1.5 w-60 z-30 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl p-1.5 space-y-0.5"
+              >
                 <button
-                  key={digit}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={mobileKeyboardMode === 'native_text'}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => switchMobileKeyboardMode('native_text')}
+                  className={`w-full min-h-[40px] px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    mobileKeyboardMode === 'native_text'
+                      ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 font-semibold'
+                      : 'text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+                  }`}
+                >
+                  <div>
+                    <div className="font-semibold">ABC</div>
+                    <div className="text-[11px] font-normal text-[var(--text-muted)]">
+                      Phone alphabetic keyboard
+                    </div>
+                  </div>
+                  {mobileKeyboardMode === 'native_text' && <Check className="w-4 h-4 shrink-0" />}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={mobileKeyboardMode === 'native_numeric'}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => switchMobileKeyboardMode('native_numeric')}
+                  className={`w-full min-h-[40px] px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    mobileKeyboardMode === 'native_numeric'
+                      ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 font-semibold'
+                      : 'text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+                  }`}
+                >
+                  <div>
+                    <div className="font-semibold">123</div>
+                    <div className="text-[11px] font-normal text-[var(--text-muted)]">
+                      Phone numeric keyboard
+                    </div>
+                  </div>
+                  {mobileKeyboardMode === 'native_numeric' && (
+                    <Check className="w-4 h-4 shrink-0" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={mobileKeyboardMode === 'custom'}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => switchMobileKeyboardMode('custom')}
+                  className={`w-full min-h-[40px] px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    mobileKeyboardMode === 'custom'
+                      ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 font-semibold'
+                      : 'text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+                  }`}
+                >
+                  <div>
+                    <div className="font-semibold">Custom Numpad</div>
+                    <div className="text-[11px] font-normal text-[var(--text-muted)]">
+                      Onscreen number pad
+                    </div>
+                  </div>
+                  {mobileKeyboardMode === 'custom' && <Check className="w-4 h-4 shrink-0" />}
+                </button>
+
+                <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setGearOpen(false);
+                    setKeypadMinimized(true);
+                  }}
+                  className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  <span>Minimize keypad</span>
+                  <ChevronUp className="w-3.5 h-3.5 rotate-180 shrink-0" />
+                </button>
+              </div>
+            )}
+
+            {mobileKeyboardMode === 'custom' ? (
+              <div className="fast-entry-numpad-grid grid grid-cols-4 gap-1.5 select-none touch-manipulation">
+                {/* Row 1 */}
+                {['7', '8', '9'].map((digit) => (
+                  <button
+                    key={digit}
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => handleNumpadChar(digit)}
+                    className="fast-entry-numpad-key rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  >
+                    {digit}
+                  </button>
+                ))}
+                <button
                   type="button"
                   onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => handleNumpadChar(digit)}
-                  className="min-h-[54px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
+                  onClick={handleNumpadBackspace}
+                  aria-label="Backspace"
+                  title="Backspace"
+                  className="fast-entry-numpad-key rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 >
-                  {digit}
+                  <Delete className="w-5 h-5" />
                 </button>
-              ))}
 
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={handleNumpadBackspace}
-                aria-label="Backspace"
-                className="row-span-2 min-h-[116px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform flex flex-col items-center justify-center gap-1"
-              >
-                <Delete className="w-6 h-6" />
-                <span className="text-[11px] font-medium">Back</span>
-              </button>
-
-              {['4', '5', '6'].map((digit) => (
+                {/* Row 2 */}
+                {['4', '5', '6'].map((digit) => (
+                  <button
+                    key={digit}
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => handleNumpadChar(digit)}
+                    className="fast-entry-numpad-key rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  >
+                    {digit}
+                  </button>
+                ))}
                 <button
-                  key={digit}
                   type="button"
                   onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => handleNumpadChar(digit)}
-                  className="min-h-[54px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
+                  onClick={handleNumpadClear}
+                  aria-label="Clear cell"
+                  title="Clear active cell"
+                  className="fast-entry-numpad-key rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-alt)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 >
-                  {digit}
+                  Clear
                 </button>
-              ))}
 
-              {['1', '2', '3'].map((digit) => (
+                {/* Row 3 */}
+                {['1', '2', '3'].map((digit) => (
+                  <button
+                    key={digit}
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => handleNumpadChar(digit)}
+                    className="fast-entry-numpad-key rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  >
+                    {digit}
+                  </button>
+                ))}
                 <button
-                  key={digit}
                   type="button"
                   onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => handleNumpadChar(digit)}
-                  className="min-h-[54px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
+                  onClick={handleNumpadEnter}
+                  aria-label="Enter"
+                  className="row-span-2 h-full fast-entry-numpad-key rounded-xl bg-blue-700 dark:bg-blue-600 text-white active:bg-blue-800 dark:active:bg-blue-500 active:scale-[0.97] transition-transform flex flex-col items-center justify-center gap-1 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 >
-                  {digit}
+                  <CornerDownLeft className="w-4 h-4 shrink-0" />
+                  <span className="text-xs font-semibold">Enter</span>
                 </button>
-              ))}
 
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={handleNumpadEnter}
-                aria-label="Enter"
-                className="row-span-2 min-h-[116px] rounded-xl bg-blue-700 dark:bg-blue-600 text-white active:bg-blue-800 dark:active:bg-blue-500 active:scale-[0.97] transition-transform flex flex-col items-center justify-center gap-1 shadow-sm"
+                {/* Row 4: Compact Gear trigger at bottom-left + 0 + Decimal point */}
+                <div className="col-span-2 flex items-stretch gap-1.5 min-w-0">
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => setGearOpen((v) => !v)}
+                    aria-label="Keyboard settings"
+                    aria-haspopup="menu"
+                    aria-expanded={gearOpen}
+                    title="Keyboard mode & minimize options"
+                    className={`fast-entry-numpad-key w-10 shrink-0 rounded-xl border inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                      gearOpen
+                        ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400'
+                        : 'border-[var(--border-strong)] bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => handleNumpadChar('0')}
+                    className="fast-entry-numpad-key flex-1 min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  >
+                    0
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={activeColConfig?.mode === 'suffix'}
+                  aria-label="Decimal point"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => handleNumpadChar('.')}
+                  className="fast-entry-numpad-key rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xl font-mono-tabular font-semibold text-[var(--text-primary)] disabled:opacity-40 disabled:cursor-not-allowed active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  .
+                </button>
+              </div>
+            ) : (
+              <div
+                data-testid="mobile-native-keyboard-bar"
+                className="flex items-center justify-between gap-2 pt-0.5"
               >
-                <CornerDownLeft className="w-6 h-6" />
-                <span className="text-xs font-semibold">Enter</span>
-              </button>
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => setGearOpen((v) => !v)}
+                    aria-label="Keyboard settings"
+                    aria-haspopup="menu"
+                    aria-expanded={gearOpen}
+                    title="Keyboard mode & minimize options"
+                    className={`min-h-[38px] w-10 shrink-0 rounded-lg border inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                      gearOpen
+                        ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400'
+                        : 'border-[var(--border-strong)] bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                  <span className="text-xs font-medium text-[var(--text-secondary)] truncate">
+                    {mobileKeyboardMode === 'native_text'
+                      ? 'Device ABC keyboard active'
+                      : 'Device 123 keyboard active'}
+                  </span>
+                </div>
 
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => handleNumpadChar('0')}
-                className="col-span-2 min-h-[54px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
-              >
-                0
-              </button>
-
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => handleNumpadChar('.')}
-                className="min-h-[54px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-2xl font-mono-tabular font-semibold text-[var(--text-primary)] active:bg-[var(--bg-subtle)] active:scale-[0.97] transition-transform"
-              >
-                .
-              </button>
-            </div>
-          )}
-
-          <p className="text-[11px] text-[var(--text-muted)]">
-            {useSystemKeyboard
-              ? 'Device keyboard active · Tap Numpad to return to onscreen numbers'
-              : 'Tap ABC for full device keyboard · Enter advances to the next cell'}
-          </p>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => switchMobileKeyboardMode('custom')}
+                  className="min-h-[38px] px-3 py-1 text-xs font-semibold rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] whitespace-nowrap shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  Numpad
+                </button>
+              </div>
+            )}
+          </div>
         </section>
       )}
 

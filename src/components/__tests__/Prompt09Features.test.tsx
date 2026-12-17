@@ -458,8 +458,9 @@ describe('Prompt 09: Theme System/Light/Dark, Custom Keypad Keywords, Latest But
     render(<HarnessSelected />);
     const keypad2 = screen.getByRole('region', { name: /Onscreen number pad/i });
 
-    // Switch mobile keypad to ABC (system keyboard) mode -> keyword button stays accessible!
-    fireEvent.click(within(keypad2).getByRole('button', { name: /ABC/i }));
+    // Switch mobile keypad to ABC (native text keyboard) via Gear menu -> keyword button stays accessible!
+    fireEvent.click(within(keypad2).getByRole('button', { name: /Keyboard settings/i }));
+    fireEvent.click(within(keypad2).getByRole('menuitemradio', { name: /ABC/i }));
     const absentKeyBtn = within(keypad2).getByRole('button', { name: /^Absent$/i });
     expect(absentKeyBtn).toBeInTheDocument();
 
@@ -614,8 +615,6 @@ describe('Prompt 09: Theme System/Light/Dark, Custom Keypad Keywords, Latest But
     expect(
       screen.getByText(/Enter last 3 digits · prefix "20260" repeats automatically/i)
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Tap ABC for full device keyboard · Enter advances to the next cell/i)
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Keyboard settings/i })).toBeInTheDocument();
   });
 });

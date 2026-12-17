@@ -211,10 +211,13 @@ describe('Prompt 11: Header Containers, Native ABC Keyboard, Stable Keywords, Mi
     expect(markInput).toHaveAttribute('inputmode', 'none');
     expect(screen.getByRole('button', { name: '7' })).toBeInTheDocument();
 
-    // Tap ABC -> custom numpad hides, no secondary keyboard is rendered, and inputMode becomes "text"
+    // Tap Gear -> ABC -> menu closes, custom numpad hides, no secondary fake keyboard is rendered, and inputMode becomes "text"
     const keypad = screen.getByRole('region', { name: /Onscreen number pad/i });
-    fireEvent.click(within(keypad).getByRole('button', { name: /ABC/i }));
+    fireEvent.click(within(keypad).getByRole('button', { name: /Keyboard settings/i }));
+    const menu = within(keypad).getByRole('menu', { name: /Keyboard options/i });
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: /ABC/i }));
 
+    expect(within(keypad).queryByRole('menu')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '7' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Q$/i })).not.toBeInTheDocument();
     expect(markInput).toHaveAttribute('inputmode', 'text');
@@ -364,8 +367,9 @@ describe('Prompt 11: Header Containers, Native ABC Keyboard, Stable Keywords, Mi
     fireEvent.click(partACheckbox);
     expect(partACheckbox).not.toBeChecked();
 
-    // Minimize keypad
-    fireEvent.click(screen.getByRole('button', { name: /Minimize keypad/i }));
+    // Minimize keypad via Gear menu
+    fireEvent.click(within(keypadSection).getByRole('button', { name: /Keyboard settings/i }));
+    fireEvent.click(within(keypadSection).getByRole('menuitem', { name: /Minimize keypad/i }));
 
     // Numpad keys collapse into compact sticky restore handle
     expect(screen.queryByRole('button', { name: '7' })).not.toBeInTheDocument();
@@ -504,5 +508,280 @@ describe('Prompt 11: Header Containers, Native ABC Keyboard, Stable Keywords, Mi
     const cfg5 = { ...cfg1, columns: [colIdStd, colBonusSeq] };
     overrides = reconcileFastEntrySelectionOverrides(cfg5.columns, overrides);
     expect(overrides[colStd.id]).toBeUndefined();
+  });
+
+  it('enforces compact 4-column keypad layout (<=50dvh, no row-span-2), single-row nav toolbar, Gear menu 123/ABC mode switching with cursor & value preservation, and scroll clearance', () => {
+    mockMobileMatchMedia(true);
+
+    const idCol = createDefaultColumn(0, {
+      header: 'ID',
+      mode: 'suffix',
+      suffixPrefix: '2026',
+      suffixDigits: 3,
+      suffixZeroPad: true,
+    });
+    const markCol = createDefaultColumn(1, {
+      header: 'Score',
+      mode: 'standard',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '100',
+        integerOnly: false, // decimals allowed -> 123 uses decimal
+        blockInvalidAdvance: true,
+        allowedKeywords: ['Abs'],
+        keypadKeywords: [],
+      },
+    });
+    const intCol = createDefaultColumn(2, {
+      header: 'Bonus',
+      mode: 'standard',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '10',
+        integerOnly: true, // integer only -> 123 uses numeric
+        blockInvalidAdvance: true,
+      },
+    });
+
+    const initial: SheetSession = {
+      ...createInitialSession(),
+      config: { ...createInitialSession().config, columns: [idCol, markCol, intCol] },
+      rows: [
+        ['2026001', '42.5', '3'],
+        ['2026002', '', ''],
+      ],
+      rowHeaders: ['SL No. 1', 'SL No. 2'],
+      activeRow: 0,
+      activeCol: 1, // Score ('42.5')
+      setupCompleted: true,
+    };
+
+    function Harness() {
+      const [sess, setSess] = useState(initial);
+      return (
+        <FastEntryMonitor
+          session={sess}
+          onUpdateCell={(r, c, val) => setSess((prev) => updateSessionCellValue(prev, r, c, val))}
+          onSetCursor={(r, c) => setSess((prev) => setSessionCursor(prev, r, c))}
+          onAddRow={(focusNew, targetCol) =>
+            setSess((prev) => appendSessionRow(prev, focusNew, targetCol))
+          }
+          onOpenEchoCheck={vi.fn()}
+        />
+      );
+    }
+
+    render(<Harness />);
+
+    const keypad = screen.getByRole('region', { name: /Onscreen number pad/i });
+
+    // 1. Single horizontal 4-column row navigation toolbar: Prev, Next, Latest, Row
+    const navBar = within(keypad).getByRole('toolbar', { name: /Fast entry row navigation/i });
+    expect(navBar.className).toContain('grid-cols-4');
+    const navBtns = within(navBar).getAllByRole('button');
+    expect(navBtns.map((b) => b.textContent?.trim())).toEqual(['Prev', 'Next', 'Latest', 'Row']);
+
+    // Latest jumps to final existing row (Row 2 of 2) without adding a 3rd row
+    fireEvent.click(within(navBar).getByRole('button', { name: /Jump to latest row/i }));
+    expect(screen.getByText(/Row 2 of 2/i)).toBeInTheDocument();
+    // Move back to Row 1
+    fireEvent.click(within(navBar).getByRole('button', { name: /Prev/i }));
+    expect(screen.getByText(/Row 1 of 2/i)).toBeInTheDocument();
+
+    // 2. Numeric keypad area <= 50dvh cap: Backspace is single-row, Enter spans 2 vertical rows, Decimal sits after 0
+    const numericArea = within(keypad).getByTestId('mobile-numeric-key-area');
+    expect(numericArea.className).toContain('fast-entry-numpad-area');
+    const numGrid = numericArea.querySelector('.fast-entry-numpad-grid')!;
+    expect(numGrid.className).toContain('grid-cols-4');
+    expect(within(keypad).getByRole('button', { name: 'Backspace' }).className).not.toContain('row-span-2');
+    const enterBtn = within(keypad).getByRole('button', { name: 'Enter' });
+    expect(enterBtn.className).toContain('row-span-2');
+    expect(enterBtn.className).not.toContain('col-span-2');
+    const allNumButtons = within(numGrid as HTMLElement).getAllByRole('button');
+    expect(allNumButtons.map((b) => b.getAttribute('aria-label') || b.textContent?.trim())).toEqual([
+      '7', '8', '9', 'Backspace',
+      '4', '5', '6', 'Clear cell',
+      '1', '2', '3', 'Enter',
+      'Keyboard settings', '0', 'Decimal point',
+    ]);
+    expect(within(keypad).getByRole('button', { name: 'Clear cell' })).toBeInTheDocument();
+
+    // No keywords configured -> keyword row is completely hidden
+    expect(within(keypad).queryByLabelText(/Onscreen keypad keyword shortcuts/i)).not.toBeInTheDocument();
+
+    // Scroll protection on active cell card
+    const scoreInput = screen.getByLabelText(/^Score$/i) as HTMLInputElement;
+    expect(scoreInput.closest('.group')?.className).toContain('scroll-mb-60');
+
+    // Place selection cursor in the middle of '42.5' (pos 2)
+    scoreInput.setSelectionRange(2, 2);
+
+    // 3. Open Gear menu -> Escape closes it without changing mode
+    const gearBtn = within(keypad).getByRole('button', { name: /Keyboard settings/i });
+    fireEvent.click(gearBtn);
+    expect(within(keypad).getByRole('menu', { name: /Keyboard options/i })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(within(keypad).queryByRole('menu')).not.toBeInTheDocument();
+
+    // Re-open Gear -> choose 123 (native numeric/decimal keyboard)
+    fireEvent.click(gearBtn);
+    fireEvent.click(within(keypad).getByRole('menuitemradio', { name: /123/i }));
+
+    // Custom keypad grid disappears; no secondary fake keyboard; inputMode becomes 'decimal' for Score
+    expect(screen.queryByRole('button', { name: '7' })).not.toBeInTheDocument();
+    expect(scoreInput).toHaveAttribute('inputmode', 'decimal');
+    expect(scoreInput.value).toBe('42.5');
+    expect(scoreInput.selectionStart).toBe(2);
+    expect(document.activeElement).toBe(scoreInput);
+
+    // Focusing integerOnly Bonus column while in 123 mode switches inputMode to 'numeric'
+    const bonusInput = screen.getByLabelText(/^Bonus$/i) as HTMLInputElement;
+    fireEvent.focus(bonusInput);
+    expect(bonusInput).toHaveAttribute('inputmode', 'numeric');
+
+    // Minimizing while in 123 mode preserves 123 mode upon restoration!
+    fireEvent.click(within(keypad).getByRole('button', { name: /Keyboard settings/i }));
+    fireEvent.click(within(keypad).getByRole('menuitem', { name: /Minimize keypad/i }));
+    expect(screen.getByRole('button', { name: /Show keypad/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Show keypad/i }));
+    expect(within(keypad).getByTestId('mobile-native-keyboard-bar')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Bonus$/i)).toHaveAttribute('inputmode', 'numeric');
+
+    // Return to Custom Numpad via Gear menu -> Clear resets cell cleanly
+    fireEvent.click(within(keypad).getByRole('button', { name: /Keyboard settings/i }));
+    fireEvent.click(within(keypad).getByRole('menuitemradio', { name: /Custom Numpad/i }));
+    expect(screen.getByRole('button', { name: '7' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Bonus$/i)).toHaveAttribute('inputmode', 'none');
+    fireEvent.click(within(keypad).getByRole('button', { name: /Clear cell/i }));
+    expect((screen.getByLabelText(/^Bonus$/i) as HTMLInputElement).value).toBe('');
+  });
+
+  it('adapts keyword row full-width for 1, 2, and deduplicated multi-column keywords with stable per-column availability', () => {
+    mockMobileMatchMedia(true);
+
+    const partA = createDefaultColumn(0, {
+      header: 'Part A',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '50',
+        integerOnly: true,
+        blockInvalidAdvance: true,
+        allowedKeywords: ['Abs', 'Pre'],
+        keypadKeywords: ['Abs'],
+      },
+    });
+    const partB = createDefaultColumn(1, {
+      header: 'Part B',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '50',
+        integerOnly: true,
+        blockInvalidAdvance: true,
+        allowedKeywords: ['Abs', 'Ex'],
+        keypadKeywords: ['Abs', 'Ex'],
+      },
+    });
+    const partC = createDefaultColumn(2, {
+      header: 'Part C',
+      validation: {
+        enabled: true,
+        min: '0',
+        max: '50',
+        integerOnly: true,
+        blockInvalidAdvance: true,
+        allowedKeywords: ['NA'],
+        keypadKeywords: ['NA'],
+      },
+    });
+
+    const singleKeywordSession: SheetSession = {
+      ...createInitialSession(),
+      config: { ...createInitialSession().config, columns: [partA] },
+      rows: [['']],
+      rowHeaders: ['SL No. 1'],
+      activeRow: 0,
+      activeCol: 0,
+      setupCompleted: true,
+    };
+
+    const { rerender } = render(
+      <FastEntryMonitor
+        session={singleKeywordSession}
+        onUpdateCell={vi.fn()}
+        onSetCursor={vi.fn()}
+        onAddRow={vi.fn()}
+        onOpenEchoCheck={vi.fn()}
+      />
+    );
+
+    // 1 keyword -> full-width flex-1 button inside w-full row
+    let kwBar = screen.getByLabelText(/Onscreen keypad keyword shortcuts/i);
+    expect(kwBar.className).toContain('w-full');
+    let kwButtons = within(kwBar).getAllByRole('button');
+    expect(kwButtons.map((b) => b.textContent)).toEqual(['Abs']);
+    expect(kwButtons[0].className).toContain('flex-1');
+
+    // Multi-column with duplicate 'Abs' across Part A & Part B, unconfigured 'Pre' ignored -> [Abs, Ex, NA]
+    const multiSession: SheetSession = {
+      ...singleKeywordSession,
+      config: { ...singleKeywordSession.config, columns: [partA, partB, partC] },
+      rows: [['', '', '']],
+      activeCol: 0, // Part A
+    };
+
+    rerender(
+      <FastEntryMonitor
+        session={multiSession}
+        onUpdateCell={vi.fn()}
+        onSetCursor={vi.fn()}
+        onAddRow={vi.fn()}
+        onOpenEchoCheck={vi.fn()}
+      />
+    );
+
+    kwBar = screen.getByLabelText(/Onscreen keypad keyword shortcuts/i);
+    kwButtons = within(kwBar).getAllByRole('button');
+    expect(kwButtons.map((b) => b.textContent)).toEqual(['Abs', 'Ex', 'NA']);
+    kwButtons.forEach((b) => expect(b.className).toContain('flex-1'));
+    // On Part A: Abs enabled; Ex & NA disabled
+    expect(kwButtons[0]).toBeEnabled();
+    expect(kwButtons[1]).toBeDisabled();
+    expect(kwButtons[2]).toBeDisabled();
+
+    // On Part B: Abs & Ex enabled; NA disabled
+    rerender(
+      <FastEntryMonitor
+        session={{ ...multiSession, activeCol: 1 }}
+        onUpdateCell={vi.fn()}
+        onSetCursor={vi.fn()}
+        onAddRow={vi.fn()}
+        onOpenEchoCheck={vi.fn()}
+      />
+    );
+    kwButtons = within(kwBar).getAllByRole('button');
+    expect(kwButtons.map((b) => b.textContent)).toEqual(['Abs', 'Ex', 'NA']);
+    expect(kwButtons[0]).toBeEnabled();
+    expect(kwButtons[1]).toBeEnabled();
+    expect(kwButtons[2]).toBeDisabled();
+
+    // On Part C: only NA enabled; Abs & Ex disabled in place
+    rerender(
+      <FastEntryMonitor
+        session={{ ...multiSession, activeCol: 2 }}
+        onUpdateCell={vi.fn()}
+        onSetCursor={vi.fn()}
+        onAddRow={vi.fn()}
+        onOpenEchoCheck={vi.fn()}
+      />
+    );
+    kwButtons = within(kwBar).getAllByRole('button');
+    expect(kwButtons.map((b) => b.textContent)).toEqual(['Abs', 'Ex', 'NA']);
+    expect(kwButtons[0]).toBeDisabled();
+    expect(kwButtons[1]).toBeDisabled();
+    expect(kwButtons[2]).toBeEnabled();
   });
 });
