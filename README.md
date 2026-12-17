@@ -100,4 +100,8 @@ Tested in `jsdom` via Vitest (`npm test`); formal cross-browser manual matrices 
 
 ## License
 
-No `LICENSE` file is currently present in this repository. Usage, redistribution, and modification terms are unspecified unless a license file is added by the repository owner.
+MarkFlow is licensed under the **GNU General Public License v3.0 only (GPL-3.0-only)**. You may use, study, modify, and redistribute the software under the terms of that license. If you distribute a modified version, the GPL-3.0 requirements apply, including providing the corresponding source code and preserving required notices.
+
+See the full text in [`LICENSE`](./LICENSE). The copyright notice is **Copyright (C) 2026 MarkFlow contributors**.
+
+Third-party dependencies and assets remain subject to their own licenses; see their respective project notices.
