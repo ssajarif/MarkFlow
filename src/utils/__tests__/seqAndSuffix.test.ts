@@ -6,6 +6,7 @@ import {
   combineSuffixValue,
   createDefaultColumn,
   createInitialSession,
+  detectActivePreset,
   extractRawSuffixInput,
   extractSuffixPart,
   formatSuffixDisplay,
@@ -393,5 +394,78 @@ describe('seqAndSuffix utilities', () => {
 
     // 'Pre' is NOT enabled as a custom keypad button, 'Abs' appears only once, and calculated columns are ignored
     expect(getUniqueSheetKeypadKeywords([partA, partB, partC, calcCol])).toEqual(['Abs', 'Ex', 'NA']);
+  });
+
+  it('detects active preset strictly from current column configuration and restores highlight when manually matched', () => {
+    const base = createInitialSession();
+    // Default initial 4-column sheet (Student ID, Part A, Part B, Total) matches no preset
+    expect(detectActivePreset(base.config)).toBeNull();
+
+    // Matching each preset plan's columns returns its PresetId
+    for (const preset of ['id-score', 'seq-multi', 'suffix-score'] as const) {
+      const plan = planPresetApplication(base.config, base, preset);
+      const presetConfig = { ...base.config, columns: plan.nextColumns };
+      expect(detectActivePreset(presetConfig)).toBe(preset);
+    }
+
+    // Mutating any preset-controlled field clears active match; changing sheet title does not
+    const idScorePlan = planPresetApplication(base.config, base, 'id-score');
+    const idScoreCfg = { ...base.config, columns: idScorePlan.nextColumns };
+    expect(detectActivePreset({ ...idScoreCfg, name: 'Different Exam Title' })).toBe('id-score');
+
+    expect(
+      detectActivePreset({
+        ...idScoreCfg,
+        columns: [idScoreCfg.columns[0], { ...idScoreCfg.columns[1], header: 'Marks' }],
+      })
+    ).toBeNull();
+
+    expect(
+      detectActivePreset({
+        ...idScoreCfg,
+        columns: [{ ...idScoreCfg.columns[0], seqPrefix: '2025' }, idScoreCfg.columns[1]],
+      })
+    ).toBeNull();
+
+    expect(
+      detectActivePreset({
+        ...idScoreCfg,
+        columns: [
+          idScoreCfg.columns[0],
+          {
+            ...idScoreCfg.columns[1],
+            validation: {
+              ...idScoreCfg.columns[1].validation!,
+              enabled: true,
+              max: '100',
+            },
+          },
+        ],
+      })
+    ).toBeNull();
+
+    expect(
+      detectActivePreset({
+        ...idScoreCfg,
+        columns: [...idScoreCfg.columns, createDefaultColumn(2, { header: 'Bonus' })],
+      })
+    ).toBeNull();
+
+    // Manually building Last-Digits ID columns from scratch matches 'suffix-score'
+    const manualSuffixConfig = {
+      ...base.config,
+      columns: [
+        createDefaultColumn(0, {
+          header: 'Student ID',
+          mode: 'suffix',
+          suffixPrefix: '20260',
+          suffixDigits: 3,
+          suffixZeroPad: true,
+          autoAdvanceOnDigits: false,
+        }),
+        createDefaultColumn(1, { header: 'Score', mode: 'standard' }),
+      ],
+    };
+    expect(detectActivePreset(manualSuffixConfig)).toBe('suffix-score');
   });
 });

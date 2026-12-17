@@ -18,9 +18,9 @@ Every push to `main` automatically runs `npm test`, `npm run lint`, and `npm run
 
 ## 2. Current Test Suite Inventory
 
-**Total:** **20 test files** containing **115 tests** (`src/utils/__tests__/` and `src/components/__tests__/`).
+**Total:** **20 test files** containing **117 tests** (`src/utils/__tests__/` and `src/components/__tests__/`).
 
-### Utility Tests (`src/utils/__tests__/`) — 10 Files, 71 Tests
+### Utility Tests (`src/utils/__tests__/`) — 10 Files, 72 Tests
 
 | File | Tests | Scope Covered |
 | :--- | :---: | :--- |
@@ -29,13 +29,13 @@ Every push to `main` automatically runs `npm test`, `npm run lint`, and `npm run
 | `exportData.test.ts` | 6 | CSV/XLSX matrix generation, BOM/CRLF formatting, leading-zero & 12+ digit string preservation, negative numbers vs formula-injection sanitization |
 | `history.test.ts` | 5 | Undo/redo stack ordering, `maxSteps = 100` capping, `1200 ms` same-cell coalescing, multi-sheet isolation |
 | `importData.test.ts` | 11 | `trimEmptyEdges`, header detection, UTF-8/BOM CSV/TSV/XLSX parsing, formula cached values & errors, scientific notation expansion, 16+ digit warning, margin preservation |
-| `seqAndSuffix.test.ts` | 11 | Sequential defaults & padding, Last-Digits shifting, keyword preservation in suffix mode, validation range/integer checks, preset planning, Fast Entry/Echo Check selection helpers |
+| `seqAndSuffix.test.ts` | 12 | Sequential defaults & padding, Last-Digits shifting, keyword preservation in suffix mode, validation range/integer checks, preset planning, active preset detection, Fast Entry/Echo Check selection helpers |
 | `storage.test.ts` | 10 | Dual-slot `localStorage` atomic commit, pointer fallback on slot corruption, quota failure handling, payload sanitization, legacy plaintext detection & verified erasure |
 | `vaultLifecycle.test.ts` | 4 | Password rotation across both slots (and stale backup cleanup on failure), safe legacy plaintext migration & verification |
 | `verification.test.ts` | 6 | Duplicate ID normalization (leading zeros kept, outer whitespace ignored), missing required values, invalid cells, calculation errors, workspace summary |
 | `workspaceBackup.test.ts` | 6 | Backup payload serialization, `MarkFlow` branding/filename with legacy `'Marks Entry'` restore compatibility, JSON/format validation, rejection of malformed backup files, workspace summary counts |
 
-### Component & Integration Tests (`src/components/__tests__/`) — 10 Files, 44 Tests
+### Component & Integration Tests (`src/components/__tests__/`) — 10 Files, 45 Tests
 
 | File | Tests | Scope Covered |
 | :--- | :---: | :--- |
@@ -45,8 +45,8 @@ Every push to `main` automatically runs `npm test`, `npm run lint`, and `npm run
 | `EchoCheckSelection.test.tsx` | 4 | Echo Check per-column selection checkboxes, skipping unchecked columns, empty selection guard, live cell sync |
 | `ImportModal.test.tsx` | 2 | Multi-sheet selection, header override, warning banners, confirm-replace protection |
 | `Prompt09Features.test.tsx` | 6 | Verification checks, custom keyword keypad pinning, Full Sheet issue navigation, Echo Check pause/edit |
-| `Prompt11Usability.test.tsx` | 9 | Mobile/desktop TopBar 3-container responsive layout, pre-unlock alignment, compact mobile Fast Entry keypad, `ABC`/`123`/`Minimize keypad` gear menu, `row-span-2` Enter |
-| `SetupView.test.tsx` | 6 | Preset switching confirmation, targeted column deletion & mode change confirmation, validation & row header settings |
+| `Prompt11Usability.test.tsx` | 9 | Mobile/desktop TopBar 3-container responsive layout, navigation tab order (`Setup → Fast Entry → Full Sheet → Echo Check`), pre-unlock alignment, compact mobile Fast Entry keypad, `ABC`/`123`/`Minimize keypad` gear menu, `row-span-2` Enter |
+| `SetupView.test.tsx` | 7 | Preset switching confirmation, derived active preset button feedback, targeted column deletion & mode change confirmation, validation & row header settings |
 | `UndoRedoFlow.test.tsx` | 1 | End-to-end cell entry Undo/Redo integration across views |
 | `VerificationFlow.test.tsx` | 4 | Verification summary counts, jump-to-issue controls, guarded export prompts |
 

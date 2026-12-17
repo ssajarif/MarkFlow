@@ -162,12 +162,12 @@ describe('Prompt 09: Theme System/Light/Dark, Custom Keypad Keywords, Latest But
     ).toBeInTheDocument();
     expect(screen.getByText('3. Full Sheet Review')).toBeInTheDocument();
     expect(
-      screen.getByText('Review and edit the complete marksheet, including calculated columns.')
+      screen.getByText('Review, edit, calculate, and correct marks across the complete marksheet.')
     ).toBeInTheDocument();
     expect(screen.getByText('4. Echo Check & Verification')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Confirm entries and check for duplicate IDs, invalid marks, missing values, and calculation errors.'
+        'Perform final sequential verification of entered values and check for duplicate IDs, invalid marks, missing values, and calculation errors.'
       )
     ).toBeInTheDocument();
     expect(screen.getByText('5. Export & Finish')).toBeInTheDocument();

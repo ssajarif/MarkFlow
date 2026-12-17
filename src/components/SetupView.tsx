@@ -27,11 +27,13 @@ import {
   combineSuffixValue,
   createDefaultColumn,
   describeModeChangeEffect,
+  detectActivePreset,
   generateSequentialValue,
   getColumnDataStatsById,
   hasSheetEnteredData,
   moveColumnInList,
   planPresetApplication,
+  PRESET_OPTIONS,
   PresetApplicationPlan,
   PresetId,
   reconcileKeypadKeywords,
@@ -144,6 +146,7 @@ export function SetupView({
     return Object.keys(next).length > 0 ? next : undefined;
   }
 
+  const activePreset = detectActivePreset(config);
   const sheetHasUserData = hasSheetEnteredData(session);
   const hasEnteredScores = session.rows.some((row) =>
     row.some((val, cIdx) => {
@@ -424,28 +427,29 @@ export function SetupView({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => applyPreset('id-score')}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-          >
-            Preset: ID + Score
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('seq-multi')}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-          >
-            Preset: ID + Q1–Q4
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('suffix-score')}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-          >
-            Preset: Last-Digits ID
-          </button>
+        <div
+          role="group"
+          aria-label="Sheet column presets"
+          className="flex flex-wrap items-center gap-1 p-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] shadow-2xs"
+        >
+          {PRESET_OPTIONS.map((preset) => {
+            const active = activePreset === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => applyPreset(preset.id)}
+                className={`px-3 py-1.5 text-xs rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                  active
+                    ? 'bg-[var(--bg-surface)] text-blue-700 dark:text-blue-400 border border-[var(--border-subtle)] shadow-2xs font-medium'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]/60 border border-transparent font-normal'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
         </div>
 
         {onTriggerImport && (

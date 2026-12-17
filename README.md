@@ -43,7 +43,7 @@ MarkFlow guides you from sheet configuration or spreadsheet import through high-
 - **100% Offline Client-Side Execution:** Runs completely inside your browser. Zero external API calls, cloud databases, analytics, or user accounts.
 - **Local Password Protection & AES-256-GCM Vault:** Protects unfinished workspaces in `localStorage` using PBKDF2-SHA256 (`600,000` iterations) key derivation and dual-slot atomic writes, with manual lock (`Ctrl+Shift+L`), configurable inactivity auto-lock, and verified local erasure on finish.
 - **Flexible Sheet Setup & Presets:** Quick presets (`ID + Score`, `ID + Q1–Q4`, `Last-Digits ID`), custom or auto-numbered row headers, column reordering, and four column modes (**Standard**, **Sequential**, **Last Digits**, and **Calculated**).
-- **Echo Check Sequence (Visual Timed Verification):** Steps through entered values one cell at a time at a configurable display duration (`0.3s–4.0s`) and pause gap (`0.0s–3.0s`), with per-column selection checkboxes, `Prev invalid` / `Next invalid` jumps, duplicate ID warnings, and inline editing (`E`). *(Visual replay only — no text-to-speech or audio playback is implemented.)*
+- **Echo Check Sequence (Visual Timed Verification):** Performs final sequential verification by stepping through entered values one cell at a time at a configurable display duration (`0.3s–4.0s`) and pause gap (`0.0s–3.0s`), with per-column selection checkboxes, `Prev invalid` / `Next invalid` jumps, duplicate ID warnings, and inline editing (`E`). *(Visual replay only — no text-to-speech or audio playback is implemented.)*
 - **Spreadsheet Import & Export:** Imports `.csv`, `.tsv`, `.txt`, `.xlsx`, and `.xls`; exports UTF-8 BOM `.csv` (with CSV formula-injection neutralization), `.xlsx` (single sheet or multi-sheet `Download All Sheets`), `.xls`, and full workspace `.marks-backup.json` backups.
 - **Accessible Light & Dark Themes:** Warm cream light mode, dark mode, and system-following theme (`Ctrl+L`) using locally bundled Plus Jakarta Sans and JetBrains Mono fonts.
 
@@ -57,7 +57,7 @@ For a complete visual walkthrough of every screen, see the **[MarkFlow User Guid
 1. Open [https://ssajarif.github.io/MarkFlow/](https://ssajarif.github.io/MarkFlow/) in a modern desktop or mobile browser over HTTPS.
 2. On the welcome screen, click **Create a new sheet**, **Import a spreadsheet**, or **Restore workspace backup**.
 3. Choose a workspace password (minimum 5 characters) to encrypt local recovery data.
-4. Configure columns in **Setup**, enter marks in **Fast Entry**, verify in **Echo Check** and **Full Sheet**, then click **Export & Finish** to download your final files and optionally erase local browser storage.
+4. Configure columns in **Setup** (or import an existing file), enter marks in **Fast Entry**, review, edit, and calculate in **Full Sheet**, perform final sequential verification in **Echo Check**, then click **Export & Finish** to download your final files and optionally erase local browser storage.
 
 ### Run Locally from Source
 ```bash
@@ -96,7 +96,7 @@ Tested in `jsdom` via Vitest (`npm test`); formal cross-browser manual matrices 
 ## Documentation
 
 ### For Teachers & Examination Staff
-- [User Guide](./docs/USER_GUIDE.md) — Step-by-step walkthrough from setup and Fast Entry to Echo Check, calculations, and export.
+- [User Guide](./docs/USER_GUIDE.md) — Step-by-step walkthrough from setup and optional import through Fast Entry, Full Sheet, Echo Check, and export.
 - [Import & Export Guide](./docs/IMPORT_EXPORT.md) — Supported formats, limits, leading-zero preservation, formulas, and troubleshooting.
 - [Keyboard Shortcuts & Mobile Controls](./docs/KEYBOARD_SHORTCUTS.md) — All keyboard shortcuts and mobile keypad modes.
 - [Data Privacy & Security](./docs/DATA_PRIVACY.md) — Encryption design, shared-computer safety, backup caveats, and final cleanup.

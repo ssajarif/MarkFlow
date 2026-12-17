@@ -35,12 +35,13 @@ const WORKFLOW_STEPS = [
   {
     icon: Table2,
     title: '3. Full Sheet Review',
-    detail: 'Review and edit the complete marksheet, including calculated columns.',
+    detail: 'Review, edit, calculate, and correct marks across the complete marksheet.',
   },
   {
     icon: ClipboardCheck,
     title: '4. Echo Check & Verification',
-    detail: 'Confirm entries and check for duplicate IDs, invalid marks, missing values, and calculation errors.',
+    detail:
+      'Perform final sequential verification of entered values and check for duplicate IDs, invalid marks, missing values, and calculation errors.',
   },
   {
     icon: Download,

@@ -120,6 +120,12 @@ describe('Prompt 11: Header Containers, Native ABC Keyboard, Stable Keywords, Mi
     expect(navigation.className).not.toContain('grid-cols-2');
     const navButtons = within(navigation).getAllByRole('button');
     expect(navButtons).toHaveLength(4);
+    expect(navButtons.map((btn) => btn.textContent?.trim())).toEqual([
+      'Setup',
+      'Fast Entry',
+      'Full Sheet',
+      'Echo Check',
+    ]);
     navButtons.forEach((btn) => {
       expect(btn.className).toContain('whitespace-normal');
       expect(btn.className).toContain('leading-tight');

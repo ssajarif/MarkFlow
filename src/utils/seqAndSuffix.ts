@@ -456,6 +456,52 @@ function getPresetDefinition(preset: PresetId): { label: string; templates: Pres
   };
 }
 
+export const PRESET_OPTIONS: { id: PresetId; label: string }[] = [
+  { id: 'id-score', label: 'Preset: ID + Score' },
+  { id: 'seq-multi', label: 'Preset: ID + Q1–Q4' },
+  { id: 'suffix-score', label: 'Preset: Last-Digits ID' },
+];
+
+function columnMatchesPresetTemplate(col: ColumnConfig, tpl: PresetTemplateCol): boolean {
+  const ov = tpl.overrides;
+  if (col.header.trim() !== (ov.header ?? '').trim()) return false;
+  if (col.mode !== ov.mode) return false;
+  if (col.validation?.enabled) return false;
+  if (col.required) return false;
+  if (tpl.kind === 'id' ? col.isIdentifier === false : Boolean(col.isIdentifier)) return false;
+
+  if (col.mode === 'sequential') {
+    return (
+      (col.seqPrefix ?? '') === (ov.seqPrefix ?? '') &&
+      col.seqStart === ov.seqStart &&
+      col.seqStep === ov.seqStep &&
+      col.seqPadLength === ov.seqPadLength
+    );
+  }
+
+  if (col.mode === 'suffix') {
+    return (
+      (col.suffixPrefix ?? '') === (ov.suffixPrefix ?? '') &&
+      col.suffixDigits === ov.suffixDigits &&
+      Boolean(col.suffixZeroPad) === Boolean(ov.suffixZeroPad) &&
+      Boolean(col.autoAdvanceOnDigits) === Boolean(ov.autoAdvanceOnDigits)
+    );
+  }
+
+  return true;
+}
+
+export function detectActivePreset(config: SheetConfig): PresetId | null {
+  for (const { id } of PRESET_OPTIONS) {
+    const { templates } = getPresetDefinition(id);
+    if (config.columns.length !== templates.length) continue;
+    if (templates.every((tpl, idx) => columnMatchesPresetTemplate(config.columns[idx], tpl))) {
+      return id;
+    }
+  }
+  return null;
+}
+
 export function planPresetApplication(
   currentConfig: SheetConfig,
   session: SheetSession,

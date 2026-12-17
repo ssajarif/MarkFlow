@@ -87,8 +87,8 @@ export function TopBar({
   const navItems: { id: AppMode; label: string }[] = [
     { id: 'setup', label: 'Setup' },
     { id: 'entry', label: 'Fast Entry' },
-    { id: 'echo', label: 'Echo Check' },
     { id: 'grid', label: 'Full Sheet' },
+    { id: 'echo', label: 'Echo Check' },
   ];
 
   const themeOptions: { id: ThemeMode; label: string; ariaLabel: string; Icon: typeof Sun }[] = [

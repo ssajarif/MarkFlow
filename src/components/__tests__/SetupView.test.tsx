@@ -309,4 +309,57 @@ describe('SetupView safeguards against accidental data loss', () => {
     expect(getSession().rows[1][0]).toBe('2106002');
     expect(getSession().rows[0][1]).toBe('50');
   });
+
+  it('highlights the active preset button cleanly, transfers highlight when switching presets, clears on manual edits, and restores when matching a preset', () => {
+    const empty = createInitialSession();
+    renderSetupWithState(empty);
+
+    const presetGroup = screen.getByRole('group', { name: /Sheet column presets/i });
+    const idScoreBtn = within(presetGroup).getByRole('button', { name: 'Preset: ID + Score' });
+    const seqMultiBtn = within(presetGroup).getByRole('button', { name: 'Preset: ID + Q1–Q4' });
+    const suffixBtn = within(presetGroup).getByRole('button', { name: 'Preset: Last-Digits ID' });
+
+    // Default 4-col initial session matches no preset -> none highlighted
+    expect(idScoreBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(seqMultiBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(suffixBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(idScoreBtn.className).not.toContain('text-blue-700');
+
+    // Selecting Preset: ID + Score highlights only ID + Score with TopBar active styling
+    fireEvent.click(idScoreBtn);
+    expect(idScoreBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(idScoreBtn.className).toContain('bg-[var(--bg-surface)]');
+    expect(idScoreBtn.className).toContain('text-blue-700');
+    expect(seqMultiBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(suffixBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Switching to Preset: ID + Q1–Q4 transfers highlight cleanly
+    fireEvent.click(seqMultiBtn);
+    expect(idScoreBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(seqMultiBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(seqMultiBtn.className).toContain('text-blue-700');
+    expect(suffixBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Switching to Preset: Last-Digits ID transfers highlight cleanly
+    fireEvent.click(suffixBtn);
+    expect(suffixBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(idScoreBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(seqMultiBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Modifying a preset-controlled setting (e.g. Score header -> Marks) clears highlight
+    const scoreHeaderInput = screen.getByDisplayValue('Score');
+    fireEvent.change(scoreHeaderInput, { target: { value: 'Marks' } });
+    expect(suffixBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(suffixBtn.className).not.toContain('text-blue-700');
+
+    // Manually changing back to Score restores Last-Digits ID highlight
+    fireEvent.change(scoreHeaderInput, { target: { value: 'Score' } });
+    expect(suffixBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Adding a 3rd column clears highlight; removing it back to 2 restores highlight
+    fireEvent.click(screen.getByRole('button', { name: 'Increase columns' }));
+    expect(suffixBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease columns' }));
+    expect(suffixBtn).toHaveAttribute('aria-pressed', 'true');
+  });
 });

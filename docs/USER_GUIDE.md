@@ -1,6 +1,6 @@
 # MarkFlow User Guide
 
-This guide walks teachers and examination staff through the MarkFlow workflow—from starting a local encrypted workspace and entering marks on desktop or mobile to verifying scores with Echo Check, reviewing calculations in Full Sheet, and exporting finished files safely.
+This guide walks teachers and examination staff through the MarkFlow workflow—from starting a local encrypted workspace and optionally importing a roster to entering marks on desktop or mobile, reviewing and calculating marks in Full Sheet, running final sequential verification with Echo Check, and exporting finished files safely.
 
 > **Offline Privacy Note:** MarkFlow runs inside your web browser with no server uploads or user accounts. Every automatic save to browser storage is encrypted locally with the password you choose.
 
@@ -10,11 +10,11 @@ This guide walks teachers and examination staff through the MarkFlow workflow—
 
 1. [Getting Started](#1-getting-started)
 2. [Setting Up an Examination (`Setup`)](#2-setting-up-an-examination-setup)
-3. [Entering Marks (`Fast Entry` — Desktop)](#3-entering-marks-fast-entry--desktop)
-4. [Entering Marks on Mobile](#4-entering-marks-on-mobile)
-5. [Reviewing Entries with Echo Check (`Echo Check`)](#5-reviewing-entries-with-echo-check-echo-check)
+3. [Importing an Existing Marksheet (Optional)](#3-importing-an-existing-marksheet-optional)
+4. [Entering Marks (`Fast Entry` — Desktop)](#4-entering-marks-fast-entry--desktop)
+5. [Entering Marks on Mobile](#5-entering-marks-on-mobile)
 6. [Reviewing and Calculating Marks in Full Sheet (`Full Sheet`)](#6-reviewing-and-calculating-marks-in-full-sheet-full-sheet)
-7. [Importing Existing Marks](#7-importing-existing-marks)
+7. [Final Sequential Verification with Echo Check (`Echo Check`)](#7-final-sequential-verification-with-echo-check-echo-check)
 8. [Exporting and Finishing (`Export & Finish`)](#8-exporting-and-finishing-export--finish)
 9. [Top Bar, Passwords, Locking & JSON Backups](#9-top-bar-passwords-locking--json-backups)
 10. [Using MarkFlow Safely on a Shared Computer](#10-using-markflow-safely-on-a-shared-computer)
@@ -46,7 +46,7 @@ After unlocking or starting a sheet, **Setup** lets you name the examination bat
 
 - **What you are looking at:** The **Sheet Setup** view displaying the three top-bar containers above the setup form: quick presets, **Exam / Batch Name**, **Number of Columns**, and the **Column Headers & Entry Rules** cards.
 - **Important controls:**
-  - **Presets (`ID + Score`, `ID + Q1–Q4`, `Last-Digits ID`) & `Import CSV / Excel`:** Apply common marksheet layouts in one click (with confirmation if replacing populated columns) or import an existing spreadsheet.
+  - **Presets (`ID + Score`, `ID + Q1–Q4`, `Last-Digits ID`) & `Import CSV / Excel`:** Apply common marksheet layouts in one click (with confirmation if replacing populated columns) or import an existing spreadsheet. The matching preset button stays highlighted whenever your current column configuration matches that exact preset, and clears automatically if you customize columns or settings away from it.
   - **Input Mode (`Standard`, `Sequential`, `Last Digits`, `Calculated`):**
     - **Standard:** Manual entry for marks or text, with optional `Min Value`, `Max Value`, `Whole numbers`, `Block Enter if invalid`, **Allowed Text Keywords** (e.g., `Abs` or `Absent`), keypad shortcut toggles, and **Numeric value for calculations** (e.g., mapping `Abs → 0`).
     - **Sequential:** Auto-fills serial IDs using `Prefix`, `Start Number`, `Step`, and `Min Digits (Pad)`.
@@ -54,11 +54,27 @@ After unlocking or starting a sheet, **Setup** lets you name the examination bat
     - **Calculated:** Computes live `Sum`, `Best N`, or `Weighted Sum` values from selected source columns.
   - **Identifier & Required flags:** Check **Student ID / Identifier column** to enable duplicate ID checks, and **Required** to flag missing cells on populated rows.
   - **Row Headers & Entry Preferences** *(below the column cards)*: Configure initial row count (`1–2000`), `Auto Numbered` (`SL No. 1, 2...`) vs `Custom Row Headers List`, and whether row headers are included in exports.
-- **What to do next:** Confirm your column headers and rules, then click **Start Fast Entry** (or **Apply & Resume Entry**) to begin recording marks.
+- **What to do next:** Confirm your column headers and rules, then click **Start Fast Entry** (or **Apply & Resume Entry**) to begin recording marks—or click **Import CSV / Excel** beside the presets if you want to load an existing roster or marksheet first.
 
 ---
 
-## 3. Entering Marks (`Fast Entry` — Desktop)
+## 3. Importing an Existing Marksheet (Optional)
+
+If you already have a student list or partial mark sheet, use **Import CSV / Excel** (from Welcome, **Setup**, or **Full Sheet**) to load `.csv`, `.tsv`, `.txt`, `.xlsx`, or `.xls` files (up to `10 MB` and `32` imported columns) offline in your browser. If you are building a new marksheet from scratch, skip ahead to [Entering Marks (`Fast Entry` — Desktop)](#4-entering-marks-fast-entry--desktop).
+
+![MarkFlow Import CSV / TSV / Excel modal showing file summary, header row selector, and data preview](./images/import.png)
+
+- **What you are looking at:** The **Import CSV / TSV / Excel File** dialog previewing `cs201_midterm_roster.csv`, displaying the detected worksheet, column/row counts, **Header row** selector (`Row 1 (first row) · Suggested`), destination toggle (`New sheet` vs `Replace current`), and the 5-row data preview table.
+- **Important controls:**
+  - **Worksheet selector** *(for multi-sheet Excel workbooks)* and **Change file** to pick a different workbook or sheet.
+  - **Header row selector:** Confirm the auto-detected header row or override (`No header row` or `Row 1–10`).
+  - **New sheet / Replace current:** Defaults to `New sheet` when your active sheet already contains entries; choosing `Replace current` requires an explicit overwrite confirmation checkbox.
+  - **Headers Only (0 Entries) / Import N Entries:** Imports only the column structure or imports headers plus all data rows.
+- **What to do next:** Click **Import N Entries** (or **Headers Only**). MarkFlow opens the imported sheet in **Setup** so you can verify column modes, validation bounds, and ID flags before entering or reviewing marks. See the [Import & Export Guide](./IMPORT_EXPORT.md) for formula-cache, leading-zero, and delimiter details.
+
+---
+
+## 4. Entering Marks (`Fast Entry` — Desktop)
 
 **Fast Entry** displays one row at a time in large tabular-monospace cards so you can read physical mark sheets and type rapidly without losing your place.
 
@@ -68,11 +84,11 @@ After unlocking or starting a sheet, **Setup** lets you name the examination bat
 - **Important controls:**
   - **Entry columns checkboxes:** Check or uncheck columns to control which fields receive cursor focus (`Enter` / `Tab`). Unchecked columns (including `Sequential` columns by default) stay visible as read-only context and are skipped automatically; `Calculated` columns are always skipped.
   - **Keyboard flow:** Press **`Enter`** or **`Tab`** to advance to the next selected cell (pressing `Enter` on the last row automatically adds a new row). Use **`Shift + Enter`** / **`Shift + Tab`** or **`Backspace`** on an empty cell to move back, **`↑` / `↓`** to switch rows in the same column, **`Ctrl + G`** (`Cmd + G` on Mac) / **Go to Row...** to jump to a specific row, and **Latest** to jump to the final row.
-- **What to do next:** Enter scores row by row. When you finish entering marks—or want to inspect your entries—switch to **Echo Check** or **Full Sheet** in the top navigation bar.
+- **What to do next:** Enter scores row by row. When you finish entering marks, switch to **Full Sheet** in the top navigation bar to review the complete grid, run or inspect calculations, and make any corrections.
 
 ---
 
-## 4. Entering Marks on Mobile
+## 5. Entering Marks on Mobile
 
 On screens narrower than `768px`, **Fast Entry** keeps the single-row entry cards at the top and anchors a compact onscreen numeric keypad at the bottom (`<= 50dvh`) so tapping numbers never triggers jarring mobile soft-keyboard jumps.
 
@@ -84,13 +100,29 @@ On screens narrower than `768px`, **Fast Entry** keeps the single-row entry card
   - **Keyword row (`Abs`):** Displays 1-tap buttons for keywords enabled in **Setup** for keypad entry. Buttons are disabled if the active cell's column does not allow that keyword.
   - **Numeric keypad (`0–9`, `.`, `Backspace`, `Clear`, `Enter`):** Enters digits cleanly into the focused cell; the 2-row **Enter** button advances to the next selected cell.
   - **Gear icon (`⚙`) menu (bottom-left):** Switch between **Custom Numpad**, device **`ABC`** keyboard, device **`123`** keyboard, or **Minimize keypad** (collapses to a **Show Keypad** pill—helpful on short landscape screens).
-- **What to do next:** Tap **Enter** after each score to step through students, or tap **Echo Check** at the top when ready to verify entries.
+- **What to do next:** Tap **Enter** after each score to step through students, then tap **Full Sheet** in the top navigation bar when ready to inspect the entire sheet.
 
 ---
 
-## 5. Reviewing Entries with Echo Check (`Echo Check`)
+## 6. Reviewing and Calculating Marks in Full Sheet (`Full Sheet`)
 
-**Echo Check** steps through entered values one cell at a time at a steady visual rhythm so you can verify numbers against physical scripts without scanning a dense spreadsheet grid.
+**Full Sheet** provides a spreadsheet-style table of every row, live verification diagnostics, calculated columns, and multi-sheet workspace controls so you can review, edit, calculate, and correct the full marksheet before final sequential verification.
+
+![MarkFlow Full Sheet view showing Verification Summary, filter box, Edit/Insert Calculated Column button, and marks table](./images/full-sheet.png)
+
+- **What you are looking at:** The **Full Sheet** view for `CS201 Midterm Examination`, showing the sheet selector and workspace actions (`New Sheet`, `Import CSV / Excel`, `Backup Workspace`, `Restore Backup`), the **Verification Summary** banner (`1 incomplete row`), the **Filter rows or IDs...** box, the **Edit/Insert Calculated Column** button, and the complete marks grid including the read-only `Total` (`Calc`) column.
+- **Important controls:**
+  - **Verification Summary & issue jumpers:** Continuously flags `Invalid values`, `Calc errors`, `Duplicate IDs` (trimmed, case-insensitive, preserving leading zeros), `Missing required values`, and `Incomplete rows`, with buttons like **Next Incomplete Row (1)** and **Per-column completion** to locate them immediately.
+  - **Calculated columns (`Edit/Insert Calculated Column`):** Supports **Sum**, **Best N**, and **Weighted Sum** across non-calculated or upstream calculated columns (circular dependencies are blocked). Blank source cells are ignored unless all sources are blank; unmapped text keywords raise a clear calculation error until mapped numerically in **Setup**.
+  - **Inline editing & navigation:** Edit any non-calculated cell directly in the grid (Undo/Redo applies cleanly), click any row number (`1`, `2`, `3`...) to jump back to that row in **Fast Entry**, or click **+ Append Row**.
+  - **Multi-sheet switcher:** Switch between sheets in the same encrypted workspace or create/delete sheets.
+- **What to do next:** Resolve any flagged diagnostics and verify your calculated totals, then switch to **Echo Check** for a final sequential check of entered values.
+
+---
+
+## 7. Final Sequential Verification with Echo Check (`Echo Check`)
+
+**Echo Check** steps through selected values one cell at a time at a steady visual rhythm so you can perform a final sequential check against physical scripts without scanning a dense spreadsheet grid.
 
 > **Visual Verification Only:** Echo Check is strictly visual—it does **not** use text-to-speech or audio playback.
 
@@ -101,39 +133,7 @@ On screens narrower than `768px`, **Fast Entry** keeps the single-row entry card
   - **Echo Check columns:** Choose which columns participate in playback (`Standard`, `Last Digits`, and `Calculated` columns start checked; `Sequential` columns start unchecked). Unchecked columns are skipped during playback and duplicate-ID notices.
   - **Timing sliders:** Set **Display Duration** (`0.3s–4.0s`) and **Pause Between Items** (`0.0s–3.0s`—displays a brief `—` gap so repeated identical scores are easy to distinguish).
   - **Playback & quick correction:** Click **Start Echo Check** (or press **`Space`**) to play/pause, **`←` / `→`** (**Prev** / **Next**) or **Restart** to step manually, **Jump to Row** to start from any row, **Prev invalid / Next invalid** (when issues exist) to inspect flagged cells, or press **`E`** / click **Fix Value (E)** to edit a cell inline without leaving Echo Check.
-- **What to do next:** Switch to **Full Sheet** for a complete table overview, calculations check, and diagnostics summary.
-
----
-
-## 6. Reviewing and Calculating Marks in Full Sheet (`Full Sheet`)
-
-**Full Sheet** provides a spreadsheet-style table of every row, live verification diagnostics, calculated columns, and multi-sheet workspace controls.
-
-![MarkFlow Full Sheet view showing Verification Summary, filter box, Edit/Insert Calculated Column button, and marks table](./images/full-sheet.png)
-
-- **What you are looking at:** The **Full Sheet** view for `CS201 Midterm Examination`, showing the sheet selector and workspace actions (`New Sheet`, `Import CSV / Excel`, `Backup Workspace`, `Restore Backup`), the **Verification Summary** banner (`1 incomplete row`), the **Filter rows or IDs...** box, the **Edit/Insert Calculated Column** button, and the complete marks grid including the read-only `Total` (`Calc`) column.
-- **Important controls:**
-  - **Verification Summary & issue jumpers:** Continuously flags `Invalid values`, `Calc errors`, `Duplicate IDs` (trimmed, case-insensitive, preserving leading zeros), `Missing required values`, and `Incomplete rows`, with buttons like **Next Incomplete Row (1)** and **Per-column completion** to locate them immediately.
-  - **Calculated columns (`Edit/Insert Calculated Column`):** Supports **Sum**, **Best N**, and **Weighted Sum** across non-calculated or upstream calculated columns (circular dependencies are blocked). Blank source cells are ignored unless all sources are blank; unmapped text keywords raise a clear calculation error until mapped numerically in **Setup**.
-  - **Inline editing & navigation:** Edit any non-calculated cell directly in the grid (Undo/Redo applies cleanly), click any row number (`1`, `2`, `3`...) to jump back to that row in **Fast Entry**, or click **+ Append Row**.
-  - **Multi-sheet switcher:** Switch between sheets in the same encrypted workspace or create/delete sheets.
-- **What to do next:** Resolve any flagged warnings if needed, or click **Export & Finish** in the top bar (or **CSV** / **XLSX** / **XLS** directly) to download your marksheet.
-
----
-
-## 7. Importing Existing Marks
-
-Use **Import CSV / Excel** (from Welcome, **Setup**, or **Full Sheet**) to load existing rosters or mark sheets from `.csv`, `.tsv`, `.txt`, `.xlsx`, or `.xls` files (up to `10 MB` and `32` imported columns) offline in your browser.
-
-![MarkFlow Import CSV / TSV / Excel modal showing file summary, header row selector, and data preview](./images/import.png)
-
-- **What you are looking at:** The **Import CSV / TSV / Excel File** dialog previewing `cs201_midterm_roster.csv`, displaying the detected worksheet, column/row counts, **Header row** selector (`Row 1 (first row) · Suggested`), destination toggle (`New sheet` vs `Replace current`), and the 5-row data preview table.
-- **Important controls:**
-  - **Worksheet selector** *(for multi-sheet Excel workbooks)* and **Change file** to pick a different workbook or sheet.
-  - **Header row selector:** Confirm the auto-detected header row or override (`No header row` or `Row 1–10`).
-  - **New sheet / Replace current:** Defaults to `New sheet` when your active sheet already contains entries; choosing `Replace current` requires an explicit overwrite confirmation checkbox.
-  - **Headers Only (0 Entries) / Import N Entries:** Imports only the column structure or imports headers plus all data rows.
-- **What to do next:** Click **Import N Entries** (or **Headers Only**). MarkFlow opens the imported sheet in **Setup** so you can verify column modes, validation bounds, and ID flags before entering or checking marks. See the [Import & Export Guide](./IMPORT_EXPORT.md) for formula-cache, leading-zero, and delimiter details.
+- **What to do next:** Once sequential verification is complete, click **Export & Finish** in the top bar (or **CSV** / **XLSX** / **XLS** directly) to review export status and download your final marksheet.
 
 ---
 
@@ -156,7 +156,7 @@ When your session is ready, click **Export & Finish** in the top bar to verify a
 
 Once unlocked, the top bar organizes MarkFlow into three containers:
 - **Brand & Save Status (`MarkFlow · Saved`):** Shows `Saving...`, `Saved`, or `Save failed`. Clicking **MarkFlow** returns to **Fast Entry**.
-- **Mode Navigation:** Four equal tabs — **Setup**, **Fast Entry**, **Echo Check**, and **Full Sheet**.
+- **Mode Navigation:** Four equal tabs — **Setup**, **Fast Entry**, **Full Sheet**, and **Echo Check**.
 - **Workspace Toolbar:** **Undo / Redo** (`Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y`), **Shortcuts** (`?`), **Password & Auto-Lock Settings** (shield icon), **Lock** (`Ctrl+Shift+L`), **Getting started**, **Theme** (`System` / `Light` / `Dark`, `Ctrl+L`), **CSV** (`Ctrl+D`) + export/backup menu, and **Export & Finish**.
 
 ### Passwords, Locking & Portable Backups
